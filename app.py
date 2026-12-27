@@ -36,6 +36,7 @@ for j in jobs:
     if j["state"] == "running":
         j["state"] = "pending"
 message = ""
+retry_scan = None
 busy = False
 plan = None
 
@@ -165,9 +166,15 @@ def progress(s):
     message = s
 
 
-def install(folder, test):
-    global lib, active, plan
-    new = scan(folder, test, progress)
+def install(folder, test, exclude=None):
+    global retry_scan
+    retry_scan = None
+    try:
+        new = scan(folder, test, progress, exclude)
+    except PackProblems as error:
+        if error.can_retry:
+            retry_scan = (folder, test, error.problems)
+        raise
     new["extras"] = (
         active.get("extras", {}) if active and test == active["test"] else {}
     )
@@ -323,6 +330,8 @@ def activate(new):
         + " files • "
         + str(len(new["missing"]))
         + " missing"
+        + (f" • DRAFT · {len(new['excluded'])} unreadable files excluded" if new.get("excluded") else "")
+        + (f" • {len(new['metadata_files'])} Mac metadata files ignored" if new.get("metadata_files") else "")
     )
 
 
@@ -508,7 +517,7 @@ def action(a, b):
     global plan, paused, prefs, lib
     g = b.get("g", "")
     o = b.get("o")
-    if a in ("scan", "art", "recheck", "clear", "latest", "releases", "download"):
+    if a in ("scan", "draftScan", "art", "recheck", "clear", "latest", "releases", "download"):
         check(
             not any(j["state"] in ["running", "pending"] for j in jobs),
             "Finish or cancel queued exports before updating",
@@ -523,6 +532,7 @@ def action(a, b):
             counts=Counter(j["state"] for j in jobs),
             paused=paused,
             message=message,
+            canRetry=bool(retry_scan and not busy and message.startswith("Folder check stopped.")),
             busy=busy,
             plan=plan
             and dict(plan, items=len(plan["items"]), members=len(plan["members"])),
@@ -597,6 +607,11 @@ def action(a, b):
     if a == "quit":
         save()
         threading.Timer(0.4, server.shutdown).start()
+        return
+    if a == "draftScan":
+        retry = retry_scan
+        check(retry is not None, "Verify the folder first.")
+        launch(lambda: install(*retry))
         return
     if a == "scan":
         launch(lambda: install(b["folder"], b["test"]))

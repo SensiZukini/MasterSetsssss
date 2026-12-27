@@ -498,6 +498,8 @@ class Library:
             alerts.add("Manual edits")
         if self.lib["test"] or self.lib["fixture"]:
             alerts.add("Test data")
+        if self.lib.get("excluded"):
+            alerts.add("Unreadable packs excluded")
         if self.lib["missing"]:
             alerts.add("Missing files")
         if o["additions"]:

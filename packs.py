@@ -35,18 +35,31 @@ def stamp(p):
     return [s.st_size, s.st_mtime_ns, s.st_ctime_ns]
 
 
+class PackProblems(ValueError):
+    """All unreadable pack manifests from a single scan."""
+
+    def __init__(self, problems, can_retry):
+        self.problems = problems
+        self.can_retry = can_retry
+        super().__init__("Folder check stopped. " + "\n".join(problems))
+
+
 def manifest(p):
     sig = stamp(p)
     with open(p, "rb") as f:
         h = f.read(16)
+        check(h, "Empty file (0 bytes). Download this pack again.")
+        if h.startswith(b"PK\x03\x04"):
+            raise ValueError("This is a ZIP archive. Extract its contents to a separate folder first.")
+        if h.lower().lstrip().startswith((b"<!doctype", b"<html", b"<?xml")):
+            raise ValueError("This is a web response. Download the original binary pack.")
+        if h.startswith(b"version https://"):
+            raise ValueError("Possible Git LFS pointer. Download the actual file.")
+        check(len(h) == 16, f"Only {len(h)} of 16 header bytes present. Finish downloading this pack.")
+        check(h[:8] == b"PAPACK01", "Unrecognized file signature " + h[:8].hex(" ") + ". Expected PAPACK01. Check the source file and format.")
         n = int.from_bytes(h[8:], "little")
-        check(
-            len(h) == 16
-            and h[:8] == b"PAPACK01"
-            and 0 < n < 200000000
-            and n + 16 <= sig[0],
-            "Invalid header or length",
-        )
+        check(0 < n < 200000000, f"Unsupported file index length ({n:,} bytes). Check the pack version.")
+        check(n + 16 <= sig[0], f"Incomplete file index. Need {n+16:,} bytes but found {sig[0]:,}. Finish downloading this pack.")
         m = json.loads(f.read(n).decode())
     fmt = m["format"]
     a = m.get("part", 1)
@@ -79,7 +92,8 @@ def manifest(p):
         )
         idx[k] = (v, [str(p), offset, s])
         offset += s
-    check(offset == sig[0] == n + 16 + m["total_bytes"], "Wrong file size")
+    check(offset == sig[0], f"Expected {offset:,} bytes but found {sig[0]:,}. Check the download.")
+    check(offset == n + 16 + m["total_bytes"], "File index and declared payload sizes disagree.")
     check(
         ("catalog.sqlite" in idx) == (a == 1)
         and (
@@ -120,16 +134,30 @@ def db(lib):
     return d
 
 
-def scan(folder, test=False, progress=lambda x: None):
-    paths = sorted(p for p in Path(folder).expanduser().resolve().rglob("*.papack")
-                   if not p.name.startswith("._") and "__MACOSX" not in p.parts)
+def scan(folder, test=False, progress=lambda x: None, exclude=None):
+    directory = Path(folder).expanduser().resolve()
+    check(directory.is_dir(), "Choose a folder on a connected drive.")
+    paths = sorted(p for p in directory.rglob("*") if p.suffix.lower()==".papack")
+    problems, ignored = [], []
     check(paths, "No .papack files found")
     allpacks = []
     candidates = []
     have = {}
     for path in paths:
         progress("Reading " + path.name)
-        m, index = manifest(path)
+        relative = str(path.relative_to(directory))
+        try:
+            if path.name.startswith("._"):
+                with path.open("rb") as f:
+                    if f.read(4) == b"\x00\x05\x16\x07":
+                        ignored.append(relative)
+                        continue  # Confirmed AppleDouble metadata, not a pack.
+            m, index = manifest(path)
+            created = datetime.datetime.fromisoformat(m["created"])
+            check(created.tzinfo is not None, "The creation date needs a time zone.")
+        except (OSError, ValueError, TypeError, KeyError, OverflowError, AttributeError, RecursionError) as exc:
+            problems.append(f"{relative} — {exc}")
+            continue
         allpacks.append(m)
         check(
             test or not m["fixture"],
@@ -138,14 +166,16 @@ def scan(folder, test=False, progress=lambda x: None):
         if "catalog.sqlite" in index:
             candidates.append(
                 (
-                    datetime.datetime.fromisoformat(m["created"]),
+                    created,
                     m,
                     index["catalog.sqlite"][1],
                 )
             )
         for k, (sha, loc) in index.items():
             have[k, sha] = loc
-    check(candidates, "Part 1 is needed for the catalog")
+    if problems and (not candidates or problems != exclude):
+        raise PackProblems(problems, bool(candidates))
+    check(candidates, "Part 1 is needed for the catalog. No readable catalog was found.")
     date, latest, loc = max(candidates, key=lambda x: x[0])
     check(
         len({m["catalog_sha256"] for t, m, l in candidates if t == date}) == 1,
@@ -156,6 +186,8 @@ def scan(folder, test=False, progress=lambda x: None):
         latest,
         folder=str(Path(folder).resolve()),
         packs=allpacks,
+        excluded=problems,
+        metadata_files=ignored,
         test=test,
         files={},
         missing=[],

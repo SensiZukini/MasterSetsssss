@@ -1,10 +1,13 @@
-# Folio • 0.9 • Windows evaluation build
+# Folio • 0.9.1 • Windows evaluation build
 
 Folio makes personal-use binder inserts from local packs. It runs independently of Pocket Archive. This build was exercised on Linux with generated packs and an optional live English set. Windows startup, real catalogs and physical print size still need checking.
 
-[**Download Folio 0.9 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-0.9-Windows-x64.zip)
+[**Download Folio 0.9.1 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-0.9.1-Windows-x64.zip)
 
-SHA-256 `68525d92c1121668adfc3d53138f500d115b5312b9edfff5b1aafb02ddd732a3`
+
+## If verification stops
+
+Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 0.9.1 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
 
 ## Quick start
 

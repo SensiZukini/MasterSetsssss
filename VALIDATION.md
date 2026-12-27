@@ -1,3 +1,7 @@
+# Folio 0.9.1 • Import recovery
+
+Tested on Linux with generated packs. The original Windows screenshot did not identify the affected file. No access to the local Downloads folder was available. Multi-file diagnostics, ZIP and web responses, empty and truncated files, wrong signatures, AppleDouble metadata, draft recovery, an altered exclusion list and the absence of a readable catalog were covered. A Chromium click-through exercised the recovery button and loaded 1,554 checked demo pictures with two rejected files. Windows runtime testing remains outstanding.
+
 # Folio 0.9 • Additional tests
 
 **None of the 18 real .papack attachments could be imported in this environment.** Each transfer was rejected above 32 MiB. Windows execution is untested. The results below are from Linux.

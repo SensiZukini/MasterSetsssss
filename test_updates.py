@@ -71,7 +71,7 @@ class Additions(unittest.TestCase):
         from printing import pageset
         with tempfile.TemporaryDirectory() as td:
             shutil.copy(src, Path(td) / "demo.papack")
-            (Path(td) / "._demo.papack").write_bytes(b"not a pack")
+            (Path(td) / "._demo.papack").write_bytes(bytes.fromhex("00051607")+bytes(24))
             l = Library(scan(td, True))
             selection = l.select("Pokémon/6", defaults, [])
             for kind, rows in pageset(selection, defaults):
