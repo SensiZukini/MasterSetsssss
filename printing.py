@@ -11,7 +11,7 @@ from pypdf import PdfReader
 
 font = TTFont("Folio", str(Path(__file__).with_name("Print.ttf")))
 fm.registerFont(font)
-TEMPLATE = "5"
+TEMPLATE = "6"
 ink = "#142C40"
 teal = "#006962"
 grey = "#42576A"
@@ -164,8 +164,6 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
 
         # Keep attribution inside the trim, separate from the source scan.
         rail(a - .52, b - 2, "Pocket Archive", 3.6, "#BEC7CA")
-        rail(1.78, b - 2, "PLACEHOLDER   /   PERSONAL USE", 4.4, grey)
-        rail(1.78, 52, tag, 4.4, accent)
         if e.get("empty"):
             text(left, y + 44, f"{n:04}   Reserved • removed", 10, width)
             return
@@ -220,15 +218,21 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
     for kind, items in parts:
         tick()
         if kind in ["Sheets", "Ink saver"]:
-            if l >= 6 and items:
+            if items and max(l, t) >= 4:
                 c.saveState()
-                c.translate((l - 2.2) * mm, t * mm)
-                c.rotate(90)
+                if l >= 4:
+                    c.translate((l - 1.3) * mm, t * mm)
+                    c.rotate(90)
+                    span = h - 2*t
+                else:
+                    c.translate(l * mm, (h - t + 1.3) * mm)
+                    span = w - 2*l
                 c.setFillColor(grey)
                 c.setFont("Folio", 7)
                 section = "Cameos" if items[0].get("via") else "Binder"
                 sheet = f"{data['title']}    /    {section}    •    {items[0]['pos']:04} – {items[-1]['pos']:04}"
-                while fm.stringWidth(sheet, "Folio", 7) > (h - 2*t) * mm:
+                sheet += "    /    Placeholders    •    " + tag
+                while fm.stringWidth(sheet, "Folio", 7) > span * mm:
                     sheet = sheet[1:]
                 c.drawString(0, 0, sheet)
                 c.restoreState()
@@ -485,7 +489,7 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
         catalog=lib["catalog_sha256"],
         snapshot=lib["created"],
         status=status(data, lib),
-        version="1.1",
+        version="1.1.1",
         template=TEMPLATE,
         pages=counts,
         fingerprint=fp,

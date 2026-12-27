@@ -1,17 +1,17 @@
-# Folio • 1.1 • Windows x64
+# Folio • 1.1.1 • Windows x64
 
 Folio makes personal-use binder inserts from local packs. It runs independently of Pocket Archive. Extract the ZIP and double-click **Start Folio.cmd**. Use **Quit Folio** when done.
 
-[**Download Folio 1.1 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-1.1-Windows-x64.zip)
+[**Download Folio 1.1.1 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-1.1.1-Windows-x64.zip)
 
 
 ## If verification stops
 
-Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 1.1 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
+Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 1.1.1 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
 
-## New in 1.1
+## New in 1.1.1
 
-Sheets use large, proportionally fitted scans. A translucent label overlays the bottom of each reference. The right trim carries a faint Pocket Archive watermark, and the left trim identifies personal-use placeholders and draft or catalog status. The checkbox shows ownership, and P2 / 3 means binder page 2, pocket 3. Easy cutouts keeps shared straight cuts. With a nonzero gap, outlines use fine dashed guides. Export again to apply the new design to an older collection.
+Sheets use large, proportionally fitted scans. A translucent label overlays the bottom of each reference. The right trim carries a faint Pocket Archive watermark, and the left trim is clear. Draft or catalog status appears once in the sheet margin, outside the cut lines. The checkbox shows ownership, and P2 / 3 means binder page 2, pocket 3. Easy cutouts keeps shared straight cuts. With a nonzero gap, outlines use fine dashed guides. Export again to apply the new design to an older collection.
 
 ## New in 1.0
 

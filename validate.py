@@ -96,7 +96,14 @@ for paper in ["A4", "Letter"]:
                             rects += 1
                     if path.name.startswith("Sheets"):
                         count = page.get_text().count("Pocket Archive")
-                        assert count == page.get_text().count("PLACEHOLDER") == sum(
+                        assert "PERSONAL USE" not in page.get_text()
+                        for draw in page.get_drawings():
+                            if draw["type"] == "s" and draw["rect"].height > 80 * mm:
+                                insert = page.get_text(clip=draw["rect"])
+                                assert "Pocket Archive" in insert
+                                assert not any(label in insert for label in
+                                               ("DRAFT", "VERIFIED AGAINST", "PLACEHOLDER", "Placeholders"))
+                        assert count == sum(
                             d["type"] == "s" and d["rect"].height > 80 * mm for d in page.get_drawings()
                         )
                     if path.name.startswith("Checklist"):

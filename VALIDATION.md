@@ -1,3 +1,7 @@
+## Folio 1.1.1 margin labels
+
+Moved catalog status outside the inserts. Checked 18 generated cases for trim size, watermark presence and absence of personal-use and draft labels inside the cuts. Also inspected real Venusaur sheets rendered with Poppler.
+
 ## Folio 1.1 sheet design
 
 Checked 18 generated A4 and Letter cases with per-insert watermark, placeholder and outline counts. On real Japanese illustrator data, both papers produced 17 pages for 145 entries each. Verified 63 × 88 mm trim rectangles, watermark counts and text bounds. Rendered an A4 sheet with Poppler for visual review. No physical printing was tested with this revision.
