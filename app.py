@@ -101,7 +101,7 @@ def choose(g, o, L=None):
     fp = (
         hashof(
             [
-                4,
+                TEMPLATE,
                 dict(
                     data,
                     entries=[
@@ -114,7 +114,7 @@ def choose(g, o, L=None):
             ]
         )
         if not o["additions"]
-        else hashof([data, o, 4])
+        else hashof([data, o, TEMPLATE])
     )
     return data, fp, pk
 

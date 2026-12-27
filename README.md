@@ -1,13 +1,17 @@
-# Folio • 1.0 • Windows x64
+# Folio • 1.1 • Windows x64
 
 Folio makes personal-use binder inserts from local packs. It runs independently of Pocket Archive. Extract the ZIP and double-click **Start Folio.cmd**. Use **Quit Folio** when done.
 
-[**Download Folio 1.0 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-1.0-Windows-x64.zip)
+[**Download Folio 1.1 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-1.1-Windows-x64.zip)
 
 
 ## If verification stops
 
-Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 1.0 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
+Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 1.1 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
+
+## New in 1.1
+
+Sheets use large, proportionally fitted scans. A translucent label overlays the bottom of each reference. The right trim carries a faint Pocket Archive watermark, and the left trim identifies personal-use placeholders and draft or catalog status. The checkbox shows ownership, and P2 / 3 means binder page 2, pocket 3. Easy cutouts keeps shared straight cuts. With a nonzero gap, outlines use fine dashed guides. Export again to apply the new design to an older collection.
 
 ## New in 1.0
 
@@ -41,7 +45,7 @@ Use the **Windows x64 portable ZIP** distributed with this build. The developer 
 - Everything is under Card Folio in your home folder, including library.sqlite, catalog copies, exports, backup, ownership CSV and logs. Avoid a cloud-synced folder. The browser interface uses a temporary loopback port. No cloud service, account or telemetry is required.
 - Back up in Settings before changing packs. Copy Backup.json somewhere safe. Restore reads that filename from the local folder and replaces personal settings. Only use your own trusted backup. Copies of packs and PDFs are separate. Ownership import reads Ownership.csv from the same folder. Use 1 for owned and 0 for wanted. Preserve both ID columns.
 - Saving a subject as custom freezes its current printings. For a live filter, begin at Custom → All cards. Pick or exclude exceptions and save. Forms are conservative English-name guesses. Edit them from a card row. Filters involving forms, edits, computed scenes or cameos produce drafts.
-- Use the original pocket count when keeping positions. Select **Only new sheet inserts** before exporting the update. Exporting saves the new positions. Photos fit inside a smaller frame with their original proportions and all four edges. Resolution in the manifest refers to the embedded picture at its printed size. Letter at 2 mm gaps has only 5.7 mm top/bottom clearance. Increase the margin to print fewer cards if required.
+- Use the original pocket count when keeping positions. Select **Only new sheet inserts** before exporting the update. Exporting saves the new positions. Photos fit inside the insert with their original proportions and all four edges. Resolution in the manifest refers to the embedded picture at its printed size. Letter at 2 mm gaps has only 5.7 mm top/bottom clearance. Increase the margin to print fewer cards if required.
 - Folio requests that Windows stay awake during exports. The first three packages estimate size. Allow additional free space. Skip logic compares the stored fingerprint and checksums the output. Review Updates and Changes.json before starting a new run. Missing files allow draft exports.
 
 ## Developers

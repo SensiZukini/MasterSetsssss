@@ -11,6 +11,7 @@ from pypdf import PdfReader
 
 font = TTFont("Folio", str(Path(__file__).with_name("Print.ttf")))
 fm.registerFont(font)
+TEMPLATE = "5"
 ink = "#142C40"
 teal = "#006962"
 grey = "#42576A"
@@ -136,72 +137,101 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
 
     def card(x, y, e, plain):
         if o["cuts"] == "Outline":
-            box(x, y, a, b)
+            c.saveState()
+            if g:
+                c.setDash(1.4, 2.1)
+            box(x, y, a, b, "#A2AEB3")
+            c.restoreState()
         else:
             for dx, dy in [(0, 0), (a, 0), (0, b), (a, b)]:
                 line(x + dx, y + dy, x + dx + (-3 if dx else 3), y + dy)
                 line(x + dx, y + dy, x + dx, y + dy + (-3 if dy else 3))
         n = e["pos"]
-        p = o["pockets"]
+        pocket = o["pockets"]
+        accent = "#464646" if o["style"] == "Grey" else teal
+        dark = "#192432"
+        left = x + 2.4
+        width = a - 4.8
 
-        def label(z, s, size=8, color=ink, width=a - 6):
-            text(x + 3, y + z, s, size, width, color)
+        def rail(dx, dy, title, size, colour):
+            c.saveState()
+            c.translate((x + dx) * mm, (h - y - dy) * mm)
+            c.rotate(90)
+            c.setFont("Folio", size)
+            c.setFillColor(colour)
+            c.drawString(0, 0, title)
+            c.restoreState()
 
-        label(
-            5,
-            f"PLACEHOLDER  {n:04}  •  P{(n-1)//p+1}  Pocket {(n-1)%p+1}  •  Personal use",
-            7,
-            teal,
-        )
+        # Keep attribution inside the trim, separate from the source scan.
+        rail(a - .52, b - 2, "Pocket Archive", 3.6, "#BEC7CA")
+        rail(1.78, b - 2, "PLACEHOLDER   /   PERSONAL USE", 4.4, grey)
+        rail(1.78, 52, tag, 4.4, accent)
         if e.get("empty"):
-            label(44, "Reserved • removed", 11)
-            label(84, tag, 7, teal)
+            text(left, y + 44, f"{n:04}   Reserved • removed", 10, width)
             return
-        label(
-            11,
-            e["name"]
-            + (" / " + e["english"] if e["lang"] == "ja" and e["english"] and e["english"] != e["name"] else ""),
-            10,
-        )
-        label(16, e["lang"].upper() + "   " + e["number"] + "   " + e["set"], 8, grey)
-        if not plain and e["image"]:
+
+        caption = e["caption"] if not plain and e["mode"] != "Exact" else ""
+        footer = b - (23 if caption else 19)
+        image = not plain and e["image"]
+        if image:
             im, iw, ih = picture(
                 tuple(lib["files"][e["image"]]), e["sha"], o["style"], o["quality"]
             )
-            scale = min((a - 6) / iw, 44 / ih)
+            scale = min((a - 4) / iw, (b - 3) / ih)
             u, v = iw * scale, ih * scale
-            c.drawImage(
-                im, (x + (a - u) / 2) * mm, (h - y - 40 - v / 2) * mm, u * mm, v * mm
-            )
+            c.drawImage(im, (x + (a - u) / 2) * mm,
+                        (h - y - 1.5 - v) * mm, u * mm, v * mm)
             e["dpi"] = round(25.4 / scale)
+            # Frost the bottom of the reference while keeping all four edges.
+            c.saveState()
+            c.setFillColorRGB(1, 1, 1)
+            c.setFillAlpha(.935)
+            c.rect((x + 2) * mm, (h - y - b + 1.45) * mm,
+                   (a - 4) * mm, (b - footer - 1.45) * mm, stroke=0, fill=1)
+            c.restoreState()
         else:
-            line(x + 3, y + 20, x + a - 3, y + 20)
-            label(37, e["filters"]["rarity"] or "Personal binder", 9)
-            label(45, e["filters"]["card_type"] or "", 8, grey)
-        label(66, (e["caption"] or "Exact printing") if not plain else "Text only", 8, rust)
-        s = e["printing"]
-        cut = len(s)
-        while cut and fm.stringWidth(s[:cut], "Folio", 8.5) > (a - 6) * mm:
-            cut -= 1
-        if cut < len(s) and s.rfind(" ", 0, cut) > cut // 2:
-            cut = s.rfind(" ", 0, cut)
-        label(71, s[:cut], 8.5)
-        label(75, s[cut:], 8.5)
-        label(80, e["artist"], 7.5, grey, a - 21)
-        box(x + a - 16, y + 77, 3, 3, ink, e["owned"])
-        text(x + a - 12, y + 80, "Owned", 7, 11)
-        label(
-            84,
-            ("Cameo " + e["via"] if e["via"] else "")
-            + "  "
-            + tag,
-            7,
-            teal,
-        )
+            text(left, y + 14, f"{n:04}", 18, width, accent)
+            text(left, y + 30, e["name"], 13, width)
+            text(left, y + 38, e["filters"]["rarity"] or "Personal binder", 9, width, grey)
+            text(left, y + 44, e["filters"]["card_type"] or "", 8, width, grey)
+            line(left, y + footer, left + width, y + footer)
+
+        title = e["english"] or e["name"]
+        if e["name"] != title:
+            title += "   " + e["name"]
+        z = y + footer + 3.6
+        name_size = 8.6
+        while name_size > 7 and fm.stringWidth(title, "Folio", name_size) > (width - 14) * mm:
+            name_size -= .4
+        text(left, z, title, name_size, width - 14, dark)
+        text(left + width - 12.7, z, f"{n:04}", 7.2, 8.7, accent)
+        box(left + width - 3.1, z - 2.6, 2.8, 2.8, accent, e["owned"])
+        text(left, z + 3.9, f"{e['lang'].upper()}   {e['number']}   ·   {e['set']}", 7, width, grey)
+        text(left, z + 7.7, e["printing"], 7, width, dark)
+        if caption:
+            text(left, z + 11.5, caption, 7, width, rust)
+            z += 4
+        pocket_label = f"P{(n-1)//pocket+1}  /  {(n-1)%pocket+1}"
+        text(left, z + 11.5, e["artist"], 6.7, width - 15, grey)
+        text(left + width - 14, z + 11.5, pocket_label, 6.5, 14, grey)
+        if e["via"]:
+            rail(a - .5, 47, "Cameo • " + e["via"], 4.8, accent)
 
     for kind, items in parts:
         tick()
         if kind in ["Sheets", "Ink saver"]:
+            if l >= 6 and items:
+                c.saveState()
+                c.translate((l - 2.2) * mm, t * mm)
+                c.rotate(90)
+                c.setFillColor(grey)
+                c.setFont("Folio", 7)
+                section = "Cameos" if items[0].get("via") else "Binder"
+                sheet = f"{data['title']}    /    {section}    •    {items[0]['pos']:04} – {items[-1]['pos']:04}"
+                while fm.stringWidth(sheet, "Folio", 7) > (h - 2*t) * mm:
+                    sheet = sheet[1:]
+                c.drawString(0, 0, sheet)
+                c.restoreState()
             for j, e in enumerate(items):
                 if not o["additions"] or e["new"]:
                     card(
@@ -455,8 +485,8 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
         catalog=lib["catalog_sha256"],
         snapshot=lib["created"],
         status=status(data, lib),
-        version="1.0",
-        template="4",
+        version="1.1",
+        template=TEMPLATE,
         pages=counts,
         fingerprint=fp,
         outputs=outputs,

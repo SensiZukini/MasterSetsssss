@@ -88,12 +88,17 @@ for paper in ["A4", "Letter"]:
                             and r.x1 <= page.rect.width + 0.01
                             and r.y1 <= page.rect.height + 0.01
                         )
-                        if path.name.startswith("Sheets") and r.width > 50 * mm and r.height > 1:
+                        if path.name.startswith("Sheets") and drawing["type"] == "s" and r.width > 50 * mm and r.height > 1:
                             assert (
                                 abs(r.width / mm - 63) < 0.15
                                 and abs(r.height / mm - 88) < 0.15
                             )
                             rects += 1
+                    if path.name.startswith("Sheets"):
+                        count = page.get_text().count("Pocket Archive")
+                        assert count == page.get_text().count("PLACEHOLDER") == sum(
+                            d["type"] == "s" and d["rect"].height > 80 * mm for d in page.get_drawings()
+                        )
                     if path.name.startswith("Checklist"):
                         texts += page.get_text()
         assert rects == len(ids)
