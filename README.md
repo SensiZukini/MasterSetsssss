@@ -1,13 +1,20 @@
-# Folio • 0.9.1 • Windows evaluation build
+# Folio • 1.0 • Windows x64
 
-Folio makes personal-use binder inserts from local packs. It runs independently of Pocket Archive. This build was exercised on Linux with generated packs and an optional live English set. Windows startup, real catalogs and physical print size still need checking.
+Folio makes personal-use binder inserts from local packs. It runs independently of Pocket Archive. Extract the ZIP and double-click **Start Folio.cmd**. Use **Quit Folio** when done.
 
-[**Download Folio 0.9.1 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-0.9.1-Windows-x64.zip)
+[**Download Folio 1.0 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-1.0-Windows-x64.zip)
 
 
 ## If verification stops
 
-Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 0.9.1 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
+Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 1.0 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
+
+## New in 1.0
+
+- **Check English & Japanese releases** in Updates lists dated CardCorpus sets. Select missed releases to add draft metadata. Pack records take priority when stable IDs match. Review name and count conflicts before regenerating. The separate English picture feed uses different IDs and has no automatic ownership mapping.
+- **Easy cutouts** immediately queues colour sheets and calibration. Export offers the full settings. The printing gallery labels references. By set.csv accompanies checklists and groups positions, alternate printings and picture gaps by set.
+- Collections with unknown codes or contradictory references offer an acknowledgement tied to the same catalog and findings. Other draft reasons remain independent.
+- A compatible handoff artwork.sqlite in the local profile enables sure tags after checking its crop IDs. Otherwise legacy tags without a sure flag are identified. All computed themes are drafts.
 
 ## Quick start
 
@@ -15,11 +22,11 @@ Use the **Windows x64 portable ZIP** distributed with this build. The developer 
 
 - **Start with the Pokédex** opens a 1,025-species directory even without packs. Its reference metadata comes from the supplied fixture. This is a directory, not a card inventory. Empty species stay visible. Only subjects with matching cards generate PDFs.
 - **Check & fill portraits** checks local artwork and fetches missing species pictures from the PokéAPI sprites project on GitHub. Portraits appear on tiles and colour covers. They never substitute for a card scan. The download can take several minutes. Retry to fill any gaps.
-- **Updates → Add latest English set** checks PokemonTCG/pokemon-tcg-data on GitHub and gets images from images.scrydex.com. It adds a separately identified draft to the working lists using explicit national Pokédex links and artist credits. It does not infer finishes, cameos or artwork identities. Running it again refreshes that release. It does not backfill intervening releases. An English set with a matching normalized name in the pack takes precedence. Hide online additions to return to just the pack. For Japanese sets and full variant data use **Recheck pack folder** after adding files.
+- **Updates → Latest English with reference pictures** checks PokemonTCG/pokemon-tcg-data on GitHub and gets images from images.scrydex.com. It adds a separately identified draft to the working lists using explicit national Pokédex links and artist credits. It does not infer finishes, cameos or artwork identities. Running it again refreshes that release. Use the CardCorpus check for intervening releases. An English set with a matching normalized name in the pack takes precedence. Hide online additions to return to just the pack. For Japanese sets and full variant data use **Recheck pack folder** after adding files.
 - **Cameos** appear by default at the end of newly sorted Pokémon lists with source labels. Use the checkbox under PDF contents to omit them. Saved pocket order has priority when keeping positions. Cameos depend on the supplied catalog. The online feed does not provide this coverage.
 - **Easy cutouts** sets the gap to zero and uses shared edges for straight cuts at 63 × 88 mm. It selects sheets and calibration. Check your printer margins.
 - **Generate All** offers separate Pokémon, illustrator or combined runs. Review the estimate, click Start export, then **Save PDF ZIP** in Exports for a local archive of the most recent batch. ZIP creation requires space for a second copy. Export folders retain their CSV files and manifests.
-- Internet use is limited to requested updates and portrait downloads. The app sends public file requests with numeric species or card IDs. It never uploads packs, pictures, preferences or ownership. Cached data works offline.
+- Internet use is limited to requested updates and portrait downloads. Requests include public indexes, selected sets, species IDs and reference picture IDs. It never uploads packs, pictures, preferences or ownership. Cached data works offline.
 
 ## Using packs
 
@@ -35,12 +42,12 @@ Use the **Windows x64 portable ZIP** distributed with this build. The developer 
 - Back up in Settings before changing packs. Copy Backup.json somewhere safe. Restore reads that filename from the local folder and replaces personal settings. Only use your own trusted backup. Copies of packs and PDFs are separate. Ownership import reads Ownership.csv from the same folder. Use 1 for owned and 0 for wanted. Preserve both ID columns.
 - Saving a subject as custom freezes its current printings. For a live filter, begin at Custom → All cards. Pick or exclude exceptions and save. Forms are conservative English-name guesses. Edit them from a card row. Filters involving forms, edits, computed scenes or cameos produce drafts.
 - Use the original pocket count when keeping positions. Select **Only new sheet inserts** before exporting the update. Exporting saves the new positions. Photos fit inside a smaller frame with their original proportions and all four edges. Resolution in the manifest refers to the embedded picture at its printed size. Letter at 2 mm gaps has only 5.7 mm top/bottom clearance. Increase the margin to print fewer cards if required.
-- Keep the machine awake for bulk jobs. The first three packages estimate size. Allow additional free space. Skip logic compares the stored fingerprint and checksums the output. Review Updates and Changes.json before starting a new run. Missing files allow draft exports.
+- Folio requests that Windows stay awake during exports. The first three packages estimate size. Allow additional free space. Skip logic compares the stored fingerprint and checksums the output. Review Updates and Changes.json before starting a new run. Missing files allow draft exports.
 
 ## Developers
 
 Python 3.12 and requirements.txt run the source with python app.py. Tk supplies the Linux folder dialog. Set FOLIO_HOME to isolate test data. Rebuild with python package.py python-3.12.10-embed-amd64.zip wheels Folio.zip after downloading the official Python archive and Windows AMD64 wheels for Python 3.12 from requirements.txt including dependencies. Print.ttf is a static weight 450 instance of Noto Sans JP under OFL.txt.
 
-For generated tests run the handoff's scripts/make_demo_pack.py --out /tmp/demo then python demo.py /tmp/demo /tmp/testpacks/demo.papack after creating the output directory. Set FOLIO_DEMO to that file. Run test_folio.py, test_updates.py, update_test.py and validate.py (PyMuPDF for test measurement only). For a fresh FOLIO_HOME run bulk_test.py /tmp/testpacks Text --crash then repeat without --crash. Repeat in another directory with Colour and run trace_test.py against that directory. ui_test.py uses Playwright on Linux with FOLIO_URL_FILE pointing to the URL file written by app.py --test.
+For generated tests run the handoff's scripts/make_demo_pack.py --out /tmp/demo then python demo.py /tmp/demo /tmp/testpacks/demo.papack after creating the output directory. Set FOLIO_DEMO to that file. Run test_folio.py, test_updates.py, test_recovery.py, update_test.py and validate.py (PyMuPDF for test measurement and psutil for memory statistics). For a fresh FOLIO_HOME run bulk_test.py /tmp/testpacks Text --crash then repeat without --crash. Repeat in another directory with Colour and run trace_test.py against that directory. ui_test.py uses Playwright on Linux with FOLIO_URL_FILE pointing to the URL file written by app.py --test.
 
 The handoff is only needed to regenerate synthetic test data. LICENSES.md reproduces Pocket Archive's original provenance notes. References there to pricing, ML models and the phone app concern that earlier project. Folio ships none of these. See PocketArchive-LICENSE for the MIT notice. Card data from CardCorpus (cardcorpus.com), CC BY 4.0. TCGdex (MIT) and PokéAPI (BSD-3). No rights to card artwork are granted.
