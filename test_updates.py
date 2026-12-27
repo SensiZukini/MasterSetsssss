@@ -67,5 +67,38 @@ class Additions(unittest.TestCase):
             self.assertTrue(any("Cameos" in x for x in combined["issues"]))
 
 
+    def test_appledouble_and_cameo_pages(self):
+        from printing import pageset
+        with tempfile.TemporaryDirectory() as td:
+            shutil.copy(src, Path(td) / "demo.papack")
+            (Path(td) / "._demo.papack").write_bytes(b"not a pack")
+            l = Library(scan(td, True))
+            selection = l.select("Pokémon/6", defaults, [])
+            for kind, rows in pageset(selection, defaults):
+                if rows:
+                    self.assertEqual(len({bool(e["via"]) for e in rows}), 1)
+            (Path(td) / "bad.papack").write_bytes(b"not a pack")
+            with self.assertRaises(ValueError):
+                scan(td, True)
+
+    def test_corpus_stable_ids(self):
+        from unittest.mock import patch
+        base = starter()
+        for lang, catalog in [("ja", "japanese"), ("en", "english")]:
+            sid = catalog + "/drawings"
+            info = dict(id=sid, lang=lang, date="2026-02-01", count=1, name="Drawings")
+            row = dict(id="01", set=sid, name="Sample", artists=[dict(id="ink",name="Ink")],
+                       species=[dict(id=25)], variants=[dict(id="plain",role="standard",name="Plain")])
+            with patch.object(feed, "corpus_json", return_value={"cards":[row]}):
+                package = feed.corpus_set(info, lambda s:None)
+            base["extras"] = {sid:package, "repeat":package}
+            model = Library(base)
+            for group in ["Pokémon/25", "Artists/ink"]:
+                selection = model.select(group, defaults, [])
+                self.assertEqual([x["id"] for x in selection["entries"]], [key(sid+"/01","plain")])
+                self.assertIn("CardCorpus draft",selection["issues"])
+                self.assertEqual(selection["entries"][0]["lang"],lang)
+
+
 if __name__ == "__main__":
     unittest.main()

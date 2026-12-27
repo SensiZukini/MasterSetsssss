@@ -3,7 +3,7 @@
 import sys, os
 
 assert os.environ.get("FOLIO_HOME")
-import app as a, time, resource
+import app as a, time, psutil
 from pathlib import Path
 
 if not a.lib:
@@ -28,7 +28,7 @@ print(
     a.Counter(j["state"] for j in a.jobs),
     sum(j.get("seconds", 0) for j in a.jobs),
     sum(p.stat().st_size for p in a.exports.rglob("*") if p.is_file()),
-    resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+    getattr(psutil.Process().memory_info(), "peak_wset", psutil.Process().memory_info().rss),
 )
 assert all(j["state"] == "done" for j in a.jobs)
 assert all(a.valid(h, h["fp"]) for h in a.prefs["history"].values())

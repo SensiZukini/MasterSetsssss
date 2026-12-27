@@ -1,7 +1,7 @@
 from printing import *
 import threading, time, webbrowser, subprocess, secrets, base64, traceback, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import unquote
 from uuid import uuid4
 import zipfile
 
@@ -25,6 +25,7 @@ prefs = get(
     ),
 )
 prefs.setdefault("corrections", {})
+prefs.setdefault("reviews", {})
 prefs["globalOptions"].setdefault("cameos", True)
 for group_options in prefs["options"].values():
     group_options.setdefault("cameos", True)
@@ -40,8 +41,10 @@ plan = None
 
 
 def save():
-    put("prefs", prefs)
-    put("jobs", jobs)
+    with closing(state()) as d, d:
+        d.executemany("replace into kv values(?,?)",
+                      [("prefs", json.dumps(prefs, ensure_ascii=False)),
+                       ("jobs", json.dumps(jobs, ensure_ascii=False))])
 
 
 def customs():
@@ -70,6 +73,17 @@ def choose(g, o, L=None):
         )
     check(not o["additions"] or o["keep"], "Choose Keep positions for additions")
     data = L.select(g, o, set(prefs["owned"]), prior.get("slots", []))
+    # Acknowledgements apply only to the same snapshot and identical findings.
+    findings = [x for x in data["issues"] if x.startswith(("Unknown ", "Contradiction"))]
+    if findings:
+        review = hashof([L.lib["catalog_sha256"], g, findings,
+                         [(e["id"],e["issues"]) for e in data["entries"]
+                          if not e.get("empty") and any(x in findings for x in e["issues"])]])
+        data["review"] = review
+        data["findings"] = findings
+        if prefs["reviews"].get(g) == review:
+            data["issues"] = [x for x in data["issues"] if x not in findings]
+            data["reviewed"] = True
     if (
         data["entries"]
         and g.startswith(("Pokémon/", "Cameos/"))
@@ -86,7 +100,7 @@ def choose(g, o, L=None):
     fp = (
         hashof(
             [
-                2,
+                4,
                 dict(
                     data,
                     entries=[
@@ -99,7 +113,7 @@ def choose(g, o, L=None):
             ]
         )
         if not o["additions"]
-        else hashof([data, o, 1])
+        else hashof([data, o, 4])
     )
     return data, fp, pk
 
@@ -158,6 +172,31 @@ def install(folder, test):
         active.get("extras", {}) if active and test == active["test"] else {}
     )
     return activate(new)
+
+
+def check_releases():
+    progress("Checking English and Japanese releases…")
+    rows = feeds.releases(lib.sets)
+    put("releases", dict(date=time.strftime("%Y-%m-%d %H:%M"), rows=rows))
+    return f"CardCorpus • {sum(r['state']=='Available' for r in rows)} unlisted sets. Review before adding."
+
+
+def download_sets(ids):
+    rows = get("releases", {}).get("rows", [])
+    new = dict(active, extras=dict(active.get("extras", {})), files=dict(active["files"]))
+    added = []
+    names = {(v["language"], feeds.normal(v["name"])) for v in lib.sets.values()}
+    for info in rows:
+        sid = info["id"]
+        name = (info["lang"], feeds.normal(info["name"]))
+        if sid not in ids or sid in lib.sets or name in names or info["state"] != "Available":
+            continue
+        new["extras"][sid] = feeds.corpus_set(info, progress)
+        added.append(sid)
+        names.add(name)
+    check(added, "No new sets selected. Check releases again.")
+    activate(new)
+    return f"Added {len(added)} CardCorpus drafts • see Changes.json"
 
 
 def refresh_set(clear=False):
@@ -270,8 +309,10 @@ def activate(new):
         (root / "Changes.json").write_text(
             json.dumps(report, indent=2, ensure_ascii=False), "utf8"
         )
-    put("report", report)
-    put("active", new)
+    with closing(state()) as d, d:
+        d.executemany("replace into kv values(?,?)",
+                      [(k, json.dumps(v, ensure_ascii=False)) for k,v in
+                       (("report", report), ("active", new))])
     active = new
     lib = candidate
     customs()
@@ -374,7 +415,7 @@ def bundle():
 def worker():
     global paused
     while True:
-        time.sleep(0.05)
+        time.sleep(0.01 if any(x["state"] == "pending" for x in jobs) else 0.25)
         with lock:
             if paused or busy or not lib:
                 continue
@@ -382,9 +423,12 @@ def worker():
             if not j:
                 continue
             j.update(state="running", page=0)
-            put("jobs", jobs)
+            # Pending jobs are durable and replayed after interruption.
         temp = exports / (".partial-" + j["id"])
         start = time.time()
+        if os.name == "nt":
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
         try:
             check(
                 j["snapshot"] == active["catalog_sha256"],
@@ -439,16 +483,18 @@ def worker():
         except Exception as e:
             traceback.print_exc()
             j.update(state="failed", error=str(e))
-            if getattr(e, "errno", 0) == 28:
+            if getattr(e, "errno", 0) == 28 or getattr(e, "winerror", 0) == 112:
                 paused = True
         finally:
+            if os.name == "nt":
+                ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
             if temp.exists():
                 shutil.rmtree(temp, ignore_errors=True)
             with lock:
                 save()
             import gc
 
-            gc.collect()
+            gc.collect(1)
 
 
 def showfolder(p):
@@ -462,15 +508,18 @@ def action(a, b):
     global plan, paused, prefs, lib
     g = b.get("g", "")
     o = b.get("o")
-    if a in ("scan", "art", "recheck", "clear", "latest"):
+    if a in ("scan", "art", "recheck", "clear", "latest", "releases", "download"):
         check(
             not any(j["state"] in ["running", "pending"] for j in jobs),
             "Finish or cancel queued exports before updating",
         )
     if a == "status":
-        brief = [{k: v for k, v in j.items() if k != "o"} for j in jobs[-250:]]
+        visible = [j for j in jobs if j["state"] == "running"] + [j for j in reversed(jobs) if j["state"] != "running"][:249]
+        brief = [{k: v for k, v in j.items() if k != "o"} for j in reversed(visible)]
+        times = [j["seconds"] for j in jobs if j.get("seconds")]
         return dict(
             jobs=brief,
+            eta=round(sum(times[-100:])/min(100,len(times))*sum(j["state"]=="pending" for j in jobs)) if len(times)>=3 else None,
             counts=Counter(j["state"] for j in jobs),
             paused=paused,
             message=message,
@@ -509,6 +558,12 @@ def action(a, b):
     if a == "bundle":
         launch(bundle)
         return
+    if a == "releases":
+        launch(check_releases)
+        return
+    if a == "download":
+        launch(lambda: download_sets(b["ids"]))
+        return
     if a == "art":
         launch(fill_art)
         return
@@ -540,7 +595,7 @@ def action(a, b):
         launch(lambda: report(active, progress))
         return
     if a == "quit":
-        put("jobs", jobs)
+        save()
         threading.Timer(0.4, server.shutdown).start()
         return
     if a == "scan":
@@ -550,6 +605,9 @@ def action(a, b):
         rep = get("report", {})
         return dict(
             root=str(root),
+            releases=get("releases", {}),
+            setIDs=list(lib.sets) if lib else [],
+            portraitGaps=[lib.names["Pokémon/"+str(i)] for i in lib.species if i not in lib.portraits] if lib else [],
             library=active
             and {
                 k: v
@@ -662,6 +720,15 @@ def action(a, b):
                 j.update(state="pending", error="")
         put("jobs", jobs)
         return
+    if a == "cutouts":
+        check(not busy and not any(j["state"] in ("pending", "running") for j in jobs),
+              "Wait for the current queue")
+        online(active)
+        check(g in lib.names and o["contents"] == ["Sheets", "Calibration"], "Choose a collection")
+        check(any(not e.get("empty") for e in choose(g,o)[0]["entries"]), "No matching cards")
+        plan = dict(items=[(g,o)], kind=None, members=[], pages=0, mb=0,
+                    free=shutil.disk_usage(root).free, samples=0)
+        return action("run", {})
     if a == "plan":
         check(
             not any(j["state"] in ("running", "pending") for j in jobs),
@@ -708,7 +775,14 @@ def action(a, b):
         put("jobs", jobs)
         return
     check(not busy, "Please wait for the current check")
-    if a == "form":
+    if a == "review":
+        data = choose(g, o)[0]
+        check(data.get("review") == b["hash"] and b["hash"], "Review changed. Reopen the collection.")
+        if data.get("reviewed"):
+            prefs["reviews"].pop(g, None)
+        else:
+            prefs["reviews"][g] = b["hash"]
+    elif a == "form":
         c = b["card"]
         v = b["value"].strip()
         if v:
@@ -750,6 +824,7 @@ def action(a, b):
     elif a == "restore":
         check(not any(j["state"] == "running" for j in jobs), "Wait for exports")
         copy = json.loads((root / "Backup.json").read_text("utf8"))
+        copy.setdefault("reviews", {})
         check(copy.keys() == prefs.keys(), "Wrong backup")
         put("beforeRestore", prefs)
         prefs = copy
@@ -780,6 +855,17 @@ def action(a, b):
     return g
 
 
+thumb_slots = threading.BoundedSemaphore(3)
+
+
+@functools.lru_cache(maxsize=120)
+def thumbnail(loc, digest):
+    check(loc[2] < 40000000, "Large picture")
+    raw = io.BytesIO()
+    stream(loc, digest, raw)
+    return feeds.decode(raw.getvalue(), 240)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -795,6 +881,17 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_GET(self):
+        if self.path.startswith("/" + token + "/card/"):
+            try:
+                k = unquote(self.path.split("/")[-1])
+                card, variant = json.loads(k)
+                current = lib
+                entry = next(e for e in current.entries.get(card, []) if e["id"] == k)
+                with thumb_slots:
+                    self.reply(thumbnail(tuple(current.lib["files"][entry["image"]]), entry["sha"]), "image/jpeg")
+            except Exception:
+                self.send_error(404)
+            return
         if self.path.startswith("/" + token + "/portrait/"):
             try:
                 dex = int(self.path.split("/")[-1])

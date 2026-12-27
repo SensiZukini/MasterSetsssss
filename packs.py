@@ -121,7 +121,8 @@ def db(lib):
 
 
 def scan(folder, test=False, progress=lambda x: None):
-    paths = sorted(Path(folder).expanduser().resolve().rglob("*.papack"))
+    paths = sorted(p for p in Path(folder).expanduser().resolve().rglob("*.papack")
+                   if not p.name.startswith("._") and "__MACOSX" not in p.parts)
     check(paths, "No .papack files found")
     allpacks = []
     candidates = []
@@ -198,7 +199,10 @@ def scan(folder, test=False, progress=lambda x: None):
             t: d.execute("select count(*) from " + t).fetchone()[0]
             for t in ["cards", "variants", "species", "artists", "sets", "images"]
         }
-        if "pack_files" not in tables and "species" in tables:
+        if "pack_files" not in tables and "artwork" in {r[1] for r in d.execute("pragma table_info(species)")}:
+            for m in allpacks:
+                if m["catalog_sha256"] == digest and m["path"] != lib["path"]:
+                    primary.update(manifest(m["path"])[1])
             for (k,) in d.execute(
                 "select artwork from species where artwork is not null"
             ):
@@ -226,6 +230,7 @@ def scan(folder, test=False, progress=lambda x: None):
     lib["unused"] = [m["path"] for m in allpacks if m["path"] not in used]
     lib["sources"] = {m["path"]: m["sig"] for m in allpacks if m["path"] in used}
     online(lib)
+    put(key, 0)
     return lib
 
 

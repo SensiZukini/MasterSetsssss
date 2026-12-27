@@ -11,12 +11,12 @@ cache = root / "Pictures"
 cache.mkdir(exist_ok=True)
 
 
-def fetch(url):
+def fetch(url, accept="*/*"):
     for attempt in range(3):
         try:
             with urllib.request.urlopen(
                 urllib.request.Request(
-                    url, headers={"User-Agent": "Folio/0.9 local card binder"}
+                    url, headers={"User-Agent": "Folio/1.0 local card binder", "Accept": accept}
                 ),
                 timeout=18,
             ) as f:
@@ -167,6 +167,9 @@ def supplement(lib, sets, artists, species):
         artids[normal(a["name"])].append(id)
     for package in lib.get("extras", {}).values():
         s = package["info"]
+        if s.get("source") == "CardCorpus":
+            add_corpus(package, sets, artists, species, extra)
+            continue
         if normal(s["name"]) in oldnames:
             continue
         sid = "online/en/" + s["id"]
@@ -225,3 +228,79 @@ def supplement(lib, sets, artists, species):
                 )
             )
     return extra
+
+
+corpus = "https://raw.githubusercontent.com/cardcorpus/pokemon-card-dataset/main/v1/sets/"
+
+
+def corpus_json(path):
+    try:
+        return json.loads(fetch(corpus + path))
+    except OSError:
+        api = "https://api.github.com/repos/cardcorpus/pokemon-card-dataset/contents/v1/sets/"
+        return json.loads(fetch(api + path, "application/vnd.github.raw+json"))
+
+
+def releases(sets):
+    result = []
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    names = {(v["language"], normal(v["name"])) for v in sets.values()}
+    for catalog, lang in [("english", "en"), ("japanese", "ja")]:
+        for s in corpus_json(catalog + ".json")["sets"]:
+            sid = s["id"]
+            date = (s.get("released") or {}).get("date", "")
+            if not date or date > today or s.get("type") in ("digital", "online", "pocket", "tcg_pocket"):
+                continue
+            if not re.fullmatch(catalog + r"/[A-Za-z0-9_.-]+", sid):
+                continue
+            prior = sets.get(sid)
+            state = "Available"
+            if prior:
+                state = "In library" if prior.get("card_count") == s.get("cardCount") else "Count conflict"
+            elif (lang, normal(s["name"])) in names:
+                state = "Name conflict"
+            result.append(dict(id=sid, name=s["name"], date=date, lang=lang,
+                               count=s.get("cardCount"), type=s.get("type"), state=state))
+    return sorted(result, key=lambda x:(x["date"], x["id"]), reverse=True)
+
+
+def corpus_set(info, progress):
+    sid = info["id"]
+    check(re.fullmatch(r"(english|japanese)/[A-Za-z0-9_.-]+", sid), "Unexpected set ID")
+    progress("Reading CardCorpus • " + info["name"])
+    rows = corpus_json(sid + ".json")["cards"]
+    check(rows and len(rows) == len({c["id"] for c in rows}) == info["count"]
+          and all(c["set"] == sid for c in rows), "Inconsistent set. Recheck releases.")
+    keep = "id name englishName number rarity cardType artists species painting variants credit".split()
+    cards = [{k:c.get(k) for k in keep} for c in rows]
+    for c in cards:
+        c["variants"] = [{k:v.get(k) for k in ("id","name","role","finish","edition","stamp")}
+                         for v in c["variants"] or []]
+        check(len(c["variants"]) == len({v["id"] for v in c["variants"]}), "Duplicate printing")
+    return dict(info=dict(info, source="CardCorpus"), cards=cards)
+
+
+def add_corpus(package, sets, artists, species, extra):
+    s = package["info"]
+    sid = s["id"]
+    if sid in sets:
+        return
+    sets[sid] = dict(id=sid, name=s["name"], english_name=s["name"], language=s["lang"],
+                     era_name="CardCorpus draft", type=s.get("type"), released=s["date"],
+                     draft=True, card_count=len(package["cards"]))
+    for i, r in enumerate(package["cards"]):
+        cid = sid + "/" + r["id"]
+        for artist in r["artists"] or []:
+            aid = artist["id"]
+            artists.setdefault(aid, dict(id=aid, name=artist.get("name") or aid))
+            extra["card_artists"].append(dict(card_id=cid, artist_id=aid))
+        for sp in r["species"] or []:
+            if int(sp["id"]) in species:
+                extra["card_species"].append(dict(card_id=cid, dex=int(sp["id"])))
+        extra["cards"].append(dict(id=cid, name=r["name"], english_name=r["englishName"] or r["name"],
+            number=(r["number"] or {}).get("printed"), local_id=r["id"], set_id=sid,
+            language=s["lang"], rarity=r["rarity"], card_type=r["cardType"],
+            painting_id=(r["painting"] or {}).get("id"), released_sort=s["date"] + f" {i:05}",
+            credit=r["credit"], image_id=None, image_variant=None, image_exact=0))
+        for j, v in enumerate(r["variants"]):
+            extra["variants"].append(dict(v, card_id=cid, image_exact=0, image_id=None, sort=j))

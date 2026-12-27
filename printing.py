@@ -58,21 +58,25 @@ def pageset(data, o):
     w, h, a, b, g, nx, ny, l, t = grid(o)
     items = data["entries"]
     live = [x for x in items if not x.get("empty")]
+    def sections(rows):
+        # Keep pocket numbers even when newly appended direct cards follow old cameos.
+        for cameo in (False, True):
+            yield [e for e in rows if bool(e.get("via")) == cameo]
+
     for kind in o["contents"]:
         if kind in ["Cover", "Calibration"]:
             yield kind, []
         if kind in ["Sheets", "Ink saver"]:
-            for i in range(0, len(items), nx * ny):
-                page = items[i : i + nx * ny]
-                if not o["additions"] or any(x["new"] for x in page):
-                    yield kind, page
+            for group in sections([e for e in items if not o["additions"] or e["new"]]):
+                for i in range(0, len(group), nx * ny):
+                    yield kind, group[i:i + nx * ny]
         if kind in ["Checklist", "Shopping"]:
-            wanted = [x for x in live if kind == "Checklist" or not x["owned"]]
-            if kind == "Shopping":
-                wanted.sort(key=lambda e: e["sid"])
-            n = int((h - 72) / 10)
-            for i in range(0, len(wanted), n):
-                yield kind, wanted[i : i + n]
+            n = int((h - 75) / 10)
+            for group in sections(live):
+                if kind == "Shopping":
+                    group = sorted((e for e in group if not e["owned"]), key=lambda e:e["sid"])
+                for i in range(0, len(group), n):
+                    yield kind, group[i:i + n]
 
 
 @functools.lru_cache(maxsize=12)
@@ -145,17 +149,18 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
 
         label(
             5,
-            f"PLACEHOLDER    {n:04}    /    Page {(n-1)//p+1}    Pocket {(n-1)%p+1}",
+            f"PLACEHOLDER  {n:04}  •  P{(n-1)//p+1}  Pocket {(n-1)%p+1}  •  Personal use",
             7,
             teal,
         )
         if e.get("empty"):
             label(44, "Reserved • removed", 11)
+            label(84, tag, 7, teal)
             return
         label(
             11,
             e["name"]
-            + (" / " + e["english"] if e["lang"] == "ja" and e["english"] else ""),
+            + (" / " + e["english"] if e["lang"] == "ja" and e["english"] and e["english"] != e["name"] else ""),
             10,
         )
         label(16, e["lang"].upper() + "   " + e["number"] + "   " + e["set"], 8, grey)
@@ -173,7 +178,7 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
             line(x + 3, y + 20, x + a - 3, y + 20)
             label(37, e["filters"]["rarity"] or "Personal binder", 9)
             label(45, e["filters"]["card_type"] or "", 8, grey)
-        label(66, e["caption"] if not plain else "Text only", 8, rust)
+        label(66, (e["caption"] or "Exact printing") if not plain else "Text only", 8, rust)
         s = e["printing"]
         cut = len(s)
         while cut and fm.stringWidth(s[:cut], "Folio", 8.5) > (a - 6) * mm:
@@ -189,8 +194,7 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
             84,
             ("Cameo " + e["via"] if e["via"] else "")
             + "  "
-            + tag
-            + "  /  Personal use",
+            + tag,
             7,
             teal,
         )
@@ -210,7 +214,7 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
             text(
                 15,
                 16,
-                "F O L I O     /     " + kind.upper() + "     •     PERSONAL USE",
+                "F O L I O     /     " + kind.upper() + ("   /   CAMEOS" if items and items[0].get("via") else "") + "     •     PERSONAL USE",
                 9,
                 color=teal,
             )
@@ -288,7 +292,8 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
                     "Pictures   "
                     + summary(data["pictures"])
                     + f"     /     Cameos {data.get('cameos',0)}",
-                    "Review   " + ", ".join(data["issues"]),
+                    "Review   " + (", ".join(data["issues"][:4]) or "No pending issues")
+                    + (" • see manifest for all findings" if len(data["issues"])>4 else ""),
                     "Artwork uses the first exact picture in sort order, then a labelled reference, then text.",
                     (
                         "Draft additions from Pokémon TCG data / Scrydex. Set images do not identify a printing."
@@ -302,9 +307,9 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
                     "Personal-use placeholders only. Print single-sided at Actual size.",
                     credits,
                 ]
-                y = 97
+                y = 96
                 for s in lines:
-                    while fm.stringWidth(s, "Folio", 10) > (w - 30) * mm and y < 242:
+                    while fm.stringWidth(s, "Folio", 10) > (w - 30) * mm and y < 120:
                         cut = 1
                         while fm.stringWidth(s[: cut + 1], "Folio", 10) < (w - 30) * mm:
                             cut += 1
@@ -312,10 +317,12 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
                         s = s[cut:]
                         y += 6
                     text(15, y, s, 10)
-                    y += 10
+                    y += 9
             else:
                 shopping = kind == "Shopping"
                 text(15, 38, data["rule"], 8)
+                if items and items[0].get("via"):
+                    text(15, 42, "Documented cameos • community or same-painting evidence", 7, color=rust)
                 text(
                     15,
                     h - 17,
@@ -337,7 +344,7 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
                 text(
                     15,
                     45,
-                    f"{total} entries     /     position    •    set    •    number    •    name    •    printing",
+                    f"{sum(not r['owned'] for r in data['entries'] if not r.get('empty')) if shopping else total} entries     /     position    •    set    •    number    •    name    •    printing",
                     8,
                     120,
                     teal,
@@ -357,8 +364,8 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
                     text(
                         20,
                         y + 3.7,
-                        (("Cameo • " + e["via"] + "   ") if e["via"] else "") + e["id"],
-                        7,
+                        e["id"] + (("   Cameo • " + e["via"]) if e["via"] else ""),
+                        6.5,
                         113 if shopping else w - 36,
                         grey,
                     )
@@ -426,10 +433,19 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
                         for e in data["entries"]
                         if not e.get("empty") and not e["owned"]
                     ),
-                    key=lambda e: e["sid"],
+                    key=lambda e: (bool(e["via"]), e["sid"]),
                 )
             ],
         )
+    if "Checklist" in o["contents"]:
+        live = [e for e in data["entries"] if not e.get("empty")]
+        csvfile(folder / "By set.csv", [
+            ["Section","Set","Language","Position","Number","Name","Printing","Picture","Shows","Card","Variant","Other printings"],
+            *[["Cameo "+e["via"] if e["via"] else "Main", e["set"], e["lang"], e["pos"],
+               e["number"], e["name"], e["printing"], e["mode"], e["caption"], e["card"],
+               e["variant"], " | ".join(e.get("others", []))]
+              for e in sorted(live, key=lambda e:(bool(e["via"]),e["sid"],e["pos"]))]
+        ])
     for f in folder.iterdir():
         with f.open("rb") as h:
             outputs[f.name] = hashlib.file_digest(h, "sha256").hexdigest()
@@ -439,8 +455,8 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
         catalog=lib["catalog_sha256"],
         snapshot=lib["created"],
         status=status(data, lib),
-        version="0.9",
-        template="2",
+        version="1.0",
+        template="4",
         pages=counts,
         fingerprint=fp,
         outputs=outputs,

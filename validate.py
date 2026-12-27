@@ -54,7 +54,7 @@ for paper in ["A4", "Letter"]:
                 )
             results = list(d.execute(sql))
         ids = {key(c, v) for c, v, *_ in results}
-        entries = json.loads((folder / "manifest.json").read_text())["entries"]
+        entries = json.loads((folder / "manifest.json").read_text("utf8"))["entries"]
         assert ids == {e["id"] for e in entries} and len(ids) == len(entries), (
             i,
             len(ids),
@@ -88,7 +88,7 @@ for paper in ["A4", "Letter"]:
                             and r.x1 <= page.rect.width + 0.01
                             and r.y1 <= page.rect.height + 0.01
                         )
-                        if path.name.startswith("Sheets") and r.width > 50 * mm:
+                        if path.name.startswith("Sheets") and r.width > 50 * mm and r.height > 1:
                             assert (
                                 abs(r.width / mm - 63) < 0.15
                                 and abs(r.height / mm - 88) < 0.15
@@ -101,6 +101,4 @@ for paper in ["A4", "Letter"]:
         print(
             paper, g, len(ids), pages, "checklist mismatches", len(missing), missing[:1]
         )
-        if i == 0 and paper == "Letter":
-            out = Path("/tmp/letter")
-            shutil.copytree(folder, out, dirs_exist_ok=True)
+        assert not missing

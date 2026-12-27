@@ -96,20 +96,46 @@ class Library:
             }
 
             extra = defaultdict(list)
+            side = root / "artwork.sqlite"
+            if side.is_file() and "arts" not in tables and not lib.get("starter"):
+                try:
+                    with closing(sqlite3.connect(side.as_uri()+"?mode=ro&immutable=1", uri=True)) as aux:
+                        aux.row_factory = sqlite3.Row
+                        aux.execute("pragma trusted_schema=off")
+                        ids = {r[0] for r in aux.execute("select card from art_crops")}
+                        if ids and ids.issubset({r[0] for r in d.execute("select id from cards")}):
+                            side_rows = {t:[dict(r) for r in aux.execute("select * from "+t)]
+                                         for t in ("art_scenes", "art_tags", "arts")}
+                            extra.update(side_rows)
+                except sqlite3.DatabaseError:
+                    pass
 
             def rows(t):
                 if t in tables:
                     for r in d.execute("select * from " + t):
-                        yield dict(r)
+                        row = dict(r)
+                        optional = {
+                            "cards": "image_id image_variant image_exact painting_id english_name number rarity card_type credit released_sort",
+                            "variants": "image_id image_exact edition finish stamp",
+                            "sets": "english_name era_name type released",
+                            "species": "family_id evolves_from artwork",
+                            "cameos": "via",
+                        }
+                        for field in optional.get(t, "").split():
+                            row.setdefault(field, None)
+                        yield row
                 yield from extra[t]
 
             def index(t, k="id"):
                 return {r[k]: r for r in rows(t)}
 
             self.species = sp = index("species", "dex")
+            for dex, en, ja, family, parent in json.loads(Path(__file__).with_name("species.json").read_bytes()):
+                sp.setdefault(dex, dict(dex=dex, name_en=en, name_ja=ja, family_id=family,
+                                        evolves_from=parent, artwork=None))
             ar = index("artists")
             self.sets = index("sets")
-            extra = feeds.supplement(lib, self.sets, ar, sp)
+            extra.update(feeds.supplement(lib, self.sets, ar, sp))
             self.cards = index("cards")
             self.images = index("images", "image_id")
             self.variants = {key(v["card_id"], v["id"]): v for v in rows("variants")}
@@ -138,10 +164,10 @@ class Library:
                 self.notes[k] = ""
                 path = s.get("artwork")
                 local = feeds.cache / f"dex-{i}.jpg"
-                if local.is_file():
-                    self.portraits[i] = ("PokéAPI", str(local))
-                elif path in lib["files"]:
+                if path in lib["files"]:
                     self.portraits[i] = ("Pack", path)
+                elif local.is_file():
+                    self.portraits[i] = ("PokéAPI", str(local))
             for x in rows("card_species"):
                 c = x["card_id"]
                 i = x["dex"]
@@ -177,7 +203,7 @@ class Library:
                     s["name_en"] + "  " + s["name_ja"],
                     x["card_id"],
                     "Incomplete • tcgdex community records / same-painting transfers",
-                    via=x["via"],
+                    via=x["via"] or "source unspecified",
                 )
             for x in rows("pieces"):
                 add(
@@ -220,6 +246,14 @@ class Library:
                             "AI • sure only • recorded precision "
                             + str(s.get("precision")),
                         )
+            if not scenes:
+                legacy = index("tag_info", "tag")
+                for x in rows("card_tags"):
+                    tag = legacy.get(x.get("tag"))
+                    if tag and x.get("card_id") in self.cards:
+                        add("Computed", x["tag"], "Computed theme · " + tag["label"],
+                            x["card_id"], "Legacy AI tags • no sure flag • precision " +
+                            str(tag.get("precision") or "unreported"))
             dist = index("distributions")
             ds = defaultdict(list)
             for x in rows("variant_distributions"):
@@ -269,6 +303,8 @@ class Library:
             issues.append("Printing not specified")
         if s["id"] in self.badsets:
             issues.append("Set count mismatch")
+        if r.get("image_exact") and not self.images.get(r.get("image_id")):
+            issues.append("Contradiction in card picture")
         if v and v.get("image_exact") and not self.images.get(v.get("image_id")):
             issues.append("Contradiction in exact picture")
         if (
@@ -308,6 +344,8 @@ class Library:
                     ("finish", other["finish"]), other["finish"].replace("_", " ")
                 )
             issues.append(mode if im else caption)
+        if s.get("draft"):
+            issues.append("CardCorpus draft")
         if c.startswith("online/en/"):
             issues.append("Online addition • Pokémon TCG data")
             if im:
@@ -399,7 +437,7 @@ class Library:
                     x
                     for x in e["issues"]
                     if x.startswith(
-                        ("Unknown", "Set count", "Printing", "Contradiction")
+                        ("Unknown", "Set count", "Printing", "Contradiction", "CardCorpus draft")
                     )
                 )
                 if via:
@@ -433,7 +471,7 @@ class Library:
             for x in items:
                 bins[
                     (
-                        key("cameo-art" if x["via"] else "art", x["painting"])
+                        key("art", x["painting"])
                         if x["painting"]
                         else key("card", x["card"])
                     )
@@ -441,7 +479,7 @@ class Library:
             items = []
             for k, vals in bins.items():
                 x = min(
-                    vals, key=lambda a: ["Exact", "Stand-in", "None"].index(a["mode"])
+                    vals, key=lambda a: (bool(a["via"]), ["Exact", "Stand-in", "None"].index(a["mode"]))
                 )
                 items.append(
                     dict(
@@ -464,6 +502,11 @@ class Library:
             alerts.add("Missing files")
         if o["additions"]:
             alerts.add("Additions only")
+        if o["keep"] and o["scope"] == "Artwork":
+            # Preserve 0.9 cameo slots when a painting has no direct slot.
+            direct = set(prior)
+            prior = [key("art", json.loads(k)[1]) if k.startswith('["cameo-art",')
+                     and key("art", json.loads(k)[1]) not in direct else k for k in prior]
         placed = seat(items, prior if o["keep"] else [])
         if (
             sum(1 + len(x.get("others", [])) for x in placed if not x.get("empty"))
