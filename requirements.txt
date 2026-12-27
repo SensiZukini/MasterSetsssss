@@ -1,0 +1,4 @@
+Pillow==12.2.0
+reportlab==4.4.9
+pypdf==6.2.0
+pypdfium2==5.13.0
