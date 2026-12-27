@@ -1,0 +1,14 @@
+*.papack
+*.sqlite*
+*.pdf
+*.avif
+*.jpg
+*.png
+*.zip
+__pycache__/
+exports/
+data/
+*.webp
+*.jpeg
+*.log
+runtime/
