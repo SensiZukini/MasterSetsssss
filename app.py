@@ -506,9 +506,36 @@ def worker():
             gc.collect(1)
 
 
+def export_folder(job_id=None):
+    """Resolve only local Folio packages, including after queue history is cleared."""
+    exports.mkdir(exist_ok=True)
+    if job_id is not None:
+        job = next((j for j in jobs if j["id"] == job_id and j["state"] == "done"), None)
+        check(job and job.get("path"), "This export is no longer in the queue history.")
+        folder = (exports / job["path"]).resolve()
+        check(folder.parent == exports and folder.is_dir(),
+              "That package was moved or deleted. Try All exports or export it again.")
+        return folder
+
+    # Look at disk on demand. A previous export may have been moved or removed.
+    options = []
+    for folder in exports.glob("Folio-*"):
+        try:
+            if folder.resolve().parent != exports or not folder.is_dir():
+                continue
+            files = [f for f in folder.glob("*.pdf") if f.is_file()]
+            if files:
+                sheets = any(f.name.startswith(("Sheets-", "Ink saver-")) for f in files)
+                options.append((sheets, max(f.stat().st_mtime_ns for f in files), folder))
+        except OSError:
+            continue
+    return max(options)[2] if options else exports
+
+
 def showfolder(p):
+    check(p.is_dir(), "This folder is unavailable. Check the drive and try again.")
     if os.name == "nt":
-        os.startfile(p)
+        subprocess.Popen([str(Path(os.environ["SystemRoot"]) / "explorer.exe"), str(p)])
     else:
         subprocess.Popen(["xdg-open", str(p)])
 
@@ -719,8 +746,19 @@ def action(a, b):
             )
         return [len(rows), rows[b["offset"] : b["offset"] + 100]]
     if a == "open":
-        showfolder(exports if b.get("exports") else root)
-        return
+        target = root
+        if b.get("exports"):
+            exports.mkdir(exist_ok=True)
+            target = exports if b.get("all") else export_folder(b.get("id"))
+        showfolder(target)
+        return str(target)
+    if a == "clearHistory":
+        remaining = [j for j in jobs if j["state"] in ("pending", "running")]
+        removed = len(jobs) - len(remaining)
+        # Preserve worker references, validated package fingerprints and binder data.
+        put("jobs", remaining)
+        jobs[:] = remaining
+        return removed
     if a == "pause":
         paused = not paused
         put("paused", paused)

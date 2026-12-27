@@ -1,13 +1,17 @@
-# Folio • 1.1.1 • Windows x64
+# Folio • 1.1.2 • Windows x64
 
 Folio makes personal-use binder inserts from local packs. It runs independently of Pocket Archive. Extract the ZIP and double-click **Start Folio.cmd**. Use **Quit Folio** when done.
 
-[**Download Folio 1.1.1 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-1.1.1-Windows-x64.zip)
+[**Download Folio 1.1.2 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-1.1.2-Windows-x64.zip)
 
 
 ## If verification stops
 
-Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 1.1.1 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
+Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 1.1.2 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
+
+## New in 1.1.2
+
+On Exports, **Open folder** takes you to the newest available sheets. Each finished job has its own folder button. **All exports** opens the parent directory containing packages and ZIPs. **Clear history** removes finished, failed and cancelled jobs and their retry buttons. It preserves active work, saved PDFs, ZIPs, package tracking and binder positions.
 
 ## New in 1.1.1
 

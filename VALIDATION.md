@@ -1,3 +1,7 @@
+## Folio 1.1.2 export controls
+
+Isolated tests verified that clearing history persists across reads and preserves pending and running jobs, binder positions, package history and files. Browser tests exercised cancellation and confirmation of the clear action. The latest folder lookup handles moved or removed packages and prioritizes saved sheets.
+
 ## Folio 1.1.1 margin labels
 
 Moved catalog status outside the inserts. Checked 18 generated cases for trim size, watermark presence and absence of personal-use and draft labels inside the cuts. Also inspected real Venusaur sheets rendered with Poppler.

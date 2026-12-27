@@ -33,7 +33,13 @@ async function cutouts(){
 function go(t){rev++;tab=t;offset=0;page=0;G='';scrollTo(0,0);$('nav').innerHTML=['Library','Generate All','Exports','Updates','Coverage','Settings','Import'].map((x,i)=>btn(['▤','✧','↗','↻','◎','⚙','＋'][i]+'　'+x,"go('"+x+"')",x==t?'sel':'')).join('');$('nav').style='display:grid;gap:6px'
 if(!info.library||t=='Import')return home()
 if(t=='Library'){stage.innerHTML='<div class=eyebrow>Collections　 /　 '+esc(info.library.pack_version)+'</div><div class=row><h1>Library</h1>'+btn('＋ Custom selection',"openGroup('Custom/all')",'primary')+'</div>'+shelf()+'<div class=row id=cats></div><div class=row><input id=query placeholder="Search English or Japanese" style="width:340px" oninput="offset=0;listGroups()"><span id=result></span></div><div class=cards id=cards></div><div id=more></div>';listGroups()}
-if(t=='Exports'){stage.innerHTML='<div class=row><h1>Exports</h1>'+btn('Open folder',"api('open',{exports:true})")+'</div><div id=queue></div>';queueView()}
+if(t=='Exports'){
+ stage.innerHTML='<div class=row><h1>Exports</h1>'+btn('Open folder','openExport()','primary')+
+ btn('All exports','openExport(null,true)')+btn('Clear history','clearHistory()')+'</div>'+
+ '<small>Open folder goes to your newest saved sheets. All exports shows every package and ZIP.</small>'+
+ '<p id=exportPath role=status style="overflow-wrap:anywhere"></p><div id=queue></div>'
+ queueView()
+}
 if(t=='Coverage'){stage.innerHTML='<h1>Coverage</h1><p>Catalog issues by printing. Trainer and Energy cards may have no species.</p><div class=row><input id=query placeholder="Filter issue, card or set" oninput="offset=0;coverage()">'+btn('Export filtered CSV','coverage(true)')+btn('Open folder',"api('open')")+'</div><div id=rows></div>';coverage()}
 if(t=='Updates')stage.innerHTML='<h1>Updates</h1>'+shelf()+'<div class=panel><h2>New cards</h2><p>Check your pack folder first. Optional CardCorpus downloads add draft records with stable printing IDs. Use packs for pictures, cameos and corrections.</p><div class=row>'+(info.library.starter?'':btn('Recheck pack folder',"refresh('recheck')",'primary'))+btn('Check English & Japanese releases',"refresh('releases')")+btn('Latest English with reference pictures',"refresh('latest')")+(info.supplements.length?btn('Hide online additions',"refresh('clear')"):'')+'</div>'+releaseList()+'<small>Optional downloads contact CardCorpus on GitHub, PokéAPI artwork on GitHub, Pokémon TCG data on GitHub and Scrydex. No local files are sent. '+esc(info.supplements.join(', '))+' • '+info.totalCards+' active cards'+'</small></div><div class=row>'+(info.library.starter?btn('Import packs',"go('Import')"):btn('Create inspection report',"api('inspect')",'primary'))+btn('Open local folder',"api('open')")+'</div>'+summary()+'<div class=panel><h2>Snapshot changes</h2>'+Object.entries(info.changes).map(([k,v])=>'<p>'+k+'　'+fmt(v)+'</p>').join('')+'<h3>'+Object.keys(info.affected).length+' saved exports affected</h3>'+Object.entries(info.affected).map(([g,v])=>'<div>'+esc(info.names[g]||g)+' • '+esc(v)+'</div>').join('')+'<div class=row>'+btn('Regenerate affected',"planRun({affected:true})",'primary')+btn('Regenerate all',"planRun({force:true,allSaved:true})")+btn('Find Changes.json',"api('open')")+'</div></div>'
 if(['Settings','Generate All'].includes(t)){O=structuredClone(info.settings);stage.innerHTML='<h1>'+t+'</h1>'+(t=='Settings'?'<p>Local folder • '+esc(info.root)+'</p><div class=row>'+['Backup','Restore','CSV','Load'].map((x,i)=>btn(['Save Backup.json','Restore backup','Export Ownership.csv','Read Ownership.csv'][i],"manage('"+x.toLowerCase()+"')")).join('')+btn('Open folder',"api('open')")+'</div>':'<p>One folder per matching Pokémon and illustrator. Existing valid exports with unchanged settings are skipped. After the run, use Save PDF ZIP in Exports.</p>')+'<div class=panel id=controls></div><div class=row>'+btn('Save defaults',"save(false)")+(t=='Settings'?'':['Pokémon','Artists','Both'].map((v,i)=>btn(['All Pokémon PDFs','All illustrator PDFs','Generate both'][i],"planRun({o:O,kind:'"+v+"'})",i==2?'primary':'')).join(''))+'</div>';controls()}}
@@ -84,7 +90,36 @@ async function save(one){await api('save',{g:one?G:'',o:O});info=await api('info
 async function manage(a){if(a=='restore'&&!confirm('Replace local preferences and ownership from Backup.json?'))return;await api(a);info=await api('info');alert('Saved in '+info.root)}
 async function coverage(csv=false){let request=++rev;let [n,rows]=await api('coverage',{query:$('query').value,offset,csv});if(request!==rev||!$('rows'))return;$('rows').innerHTML=tag(n+' issues')+(csv?'　Coverage.csv saved':'')+rows.map(r=>'<div class=line>'+esc(r.join('　'))+'</div>').join('')+pager(n,100,'coverage()')}
 async function planRun(b){await api('plan',b);last='plan';pending=true;go('Exports')}
-function queueView(){if(!$('queue')||!S)return;let c=S.counts,p=S.plan,j=S.jobs;$('queue').innerHTML=(p&&!S.busy?'<div class=panel><h2>'+p.items+' packages • '+p.pages+' pages</h2><p>About '+p.mb+' MB from '+p.samples+' sample packages. '+p.free+' MB free.</p>'+(p.items||p.kind&&p.members?btn('Start export',"api('run')",'primary'):'Nothing new to export')+'</div>':'')+'<div class=row>'+btn(S.paused?'Resume':'Pause',"api('pause')")+btn('Cancel queue',"api('cancel')")+btn('Retry stopped',"api('retry')")+(S.bundle&&!S.busy&&!c.running&&!c.pending?btn('Save PDF ZIP • '+S.bundle,"api('bundle')",'primary'):'')+'</div>'+fmt(c)+' • Estimated seconds left '+(S.eta??'…')+'<p>Most recent 250 jobs</p>'+[...j].reverse().sort((a,b)=>(b.state=='running')-(a.state=='running')).map(x=>'<div class=line>'+tag(x.state)+'　'+esc(x.title)+'　'+esc(x.error||x.result||'')+(x.low?' • '+x.low+' below 300 dpi':'')+(x.state=='running'?'<progress value="'+x.page+'" max="'+x.pages+'"></progress>':'')+(['failed','cancelled'].includes(x.state)?btn('Retry',"api('retry',{id:'"+x.id+"'})"):'')+'</div>').join('')}
+async function openExport(id=null,all=false){
+ const path=await api('open',{exports:true,id,all})
+ if($('exportPath'))$('exportPath').textContent=path
+}
+async function clearHistory(){
+ if(!confirm('Clear finished, failed and cancelled jobs from the list? You will lose their retry buttons. Saved PDFs, ZIPs, binder positions and active jobs will stay in place.'))return
+ const count=await api('clearHistory')
+ S=await api('status')
+ if($('exportPath'))$('exportPath').textContent=count+' history entries cleared. Your files are still saved.'
+ queueView()
+}
+function queueView(){
+ if(!$('queue')||!S)return
+ const c=S.counts,p=S.plan,j=S.jobs
+ const active=c.pending||c.running
+ const controls=[]
+ if(active||S.paused)controls.push(btn(S.paused?'Resume':'Pause',"api('pause')"))
+ if(active)controls.push(btn('Cancel queue',"api('cancel')"))
+ if(c.failed||c.cancelled)controls.push(btn('Retry stopped',"api('retry')"))
+ if(S.bundle&&!S.busy&&!active)controls.push(btn('Save PDF ZIP • '+S.bundle,"api('bundle')",'primary'))
+ const plan=p&&!S.busy?'<div class=panel><h2>'+p.items+' packages • '+p.pages+' pages</h2><p>About '+p.mb+' MB from '+p.samples+' sample packages. '+p.free+' MB free.</p>'+(p.items||p.kind&&p.members?btn('Start export',"api('run')",'primary'):'Nothing new to export')+'</div>':''
+ const summary=j.length?fmt(c)+(active?' • Estimated seconds left '+(S.eta??'…'):''):'No jobs in the queue or history.'
+ const rows=[...j].reverse().sort((a,b)=>(b.state=='running')-(a.state=='running')).map(x=>{
+  const action=x.state==='done'?btn('Open folder',"openExport('"+x.id+"')",'right'):
+   ['failed','cancelled'].includes(x.state)?btn('Retry',"api('retry',{id:'"+x.id+"'})",'right'):''
+  return '<div class=line style="display:flow-root">'+action+tag(x.state)+'　'+esc(x.title)+'　'+esc(x.error||x.result||'')+
+   (x.low?' • '+x.low+' below 300 dpi':'')+(x.state=='running'?'<progress value="'+x.page+'" max="'+x.pages+'"></progress>':'')+'</div>'
+ }).join('')
+ $('queue').innerHTML=plan+'<div class=row>'+controls.join('')+'</div>'+summary+(j.length===250?'<p>Most recent 250 jobs</p>':'')+rows
+}
 async function poll(){try{S=await api('status');$('notice').textContent=S.message;$('notice').classList.toggle('failure',S.message.startsWith('Folder check stopped.'));$('recovery').hidden=!S.canRetry;
 if(!pending&&!S.busy&&S.snapshot&&info.library?.catalog_sha256!==S.snapshot){
  info=await api('info');$('side').textContent=info.totalCards+' cards';go('Library')
