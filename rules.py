@@ -10,6 +10,7 @@ defaults = dict(
     roles=roles[:4],
     world=False,
     cameos=True,
+    splitLanguages=False,
     stand=True,
     paper="A4",
     gap=2,
@@ -30,6 +31,33 @@ defaults = dict(
 
 def key(*xs):
     return json.dumps(xs, ensure_ascii=False, separators=(",", ":"))
+
+
+# TCGdex associates some alternate illustrations with the base collector
+# number. Only relocate documented species, and only on these painting IDs.
+# An unrelated painting, missing ID, or a corrected source is left alone.
+CAMEO_MOVES = {
+    "pokemon-communication-30in": ("pokemon-communication-xz5t", (1, 13, 25, 35, 100, 120, 132)),
+    "choice-band-9oq0": ("choice-band-yakj", (57,)),
+    "beast-ring-fk99": ("beast-ring-q9yq", (800, 794, 806)),
+    "lillie-j0bn": ("lillie-gcnh", (35,)),
+    "tate-liza-erfs": ("tate-liza-uq4i", (337,)),
+    "professor-elm-s-lecture-6800": ("professor-elm-s-lecture-2g8t", (446, 172, 175)),
+}
+
+
+def split_languages(o):
+    return o.get("splitLanguages", False) and o["lang"] == "Both"
+
+
+def section(e, o):
+    if e.get("via"):
+        return "Cameos"
+    if e.get("empty"):
+        return "Reserved"
+    if split_languages(o):
+        return "English" if e["lang"] == "en" else "Japanese"
+    return "Binder"
 
 
 def hashof(x):
@@ -194,17 +222,33 @@ class Library:
                 name = ar[i]["name"]
                 self.links[c]["artist"].append(name)
                 add("Artists", i, name, c)
+            self.cameo_choices = {}
+            self.cameo_sources = defaultdict(dict)
+            self.cameo_removed = defaultdict(dict)
+            by_art = defaultdict(list)
+            targets = {art for art, _ in CAMEO_MOVES.values()}
+            for cid, card in self.cards.items():
+                if card["painting_id"] in targets:
+                    by_art[card["painting_id"]].append(cid)
             for x in rows("cameos"):
-                i = x["dex"]
+                i, cid = x["dex"], x["card_id"]
+                if cid not in self.cards or i not in sp or i in self.dexlinks[cid]:
+                    continue
+                source = x["via"] or "source unspecified"
+                target, species = CAMEO_MOVES.get(self.cards[cid]["painting_id"], (None, ()))
+                if i in species:
+                    self.cameo_removed[i][cid] = source
+                    for dest in by_art[target]:
+                        if i not in self.dexlinks[dest]:
+                            self.cameo_sources[i].setdefault(dest, "corrected art")
+                    continue
+                self.cameo_sources[i][cid] = source
+            for i in self.cameo_sources.keys() | self.cameo_removed.keys():
                 s = sp[i]
-                add(
-                    "Cameos",
-                    i,
-                    s["name_en"] + "  " + s["name_ja"],
-                    x["card_id"],
-                    "Incomplete • tcgdex community records / same-painting transfers",
-                    via=x["via"] or "source unspecified",
-                )
+                group = f"Cameos/{i}"
+                self.names[group] = s["name_en"] + "  " + s["name_ja"]
+                self.notes[group] = "Community and same-painting links • artwork corrections • incomplete"
+                self.groups[group] = {cid: (0, via) for cid, via in self.cameo_sources[i].items()}
             for x in rows("pieces"):
                 add(
                     "Connecting",
@@ -395,6 +439,16 @@ class Library:
             order=v.get("sort", 0),
         )
 
+    def apply_cameos(self, choices):
+        self.cameo_choices = choices
+        for i in self.cameo_sources.keys() | self.cameo_removed.keys():
+            overrides = choices.get(str(i), {})
+            self.groups[f"Cameos/{i}"] = {
+                cid: (0, source if cid in self.cameo_sources[i] else "manual")
+                for cid, source in {**self.cameo_removed[i], **self.cameo_sources[i]}.items()
+                if overrides.get(cid, cid in self.cameo_sources[i])
+            }
+
     def select(self, g, o, owned, prior=()):
         group = self.groups[g]
         cameo = False
@@ -456,6 +510,9 @@ class Library:
 
         def sort(x):
             n = re.match(r"\d+", x["number"])
+            if split_languages(o):
+                return (bool(x["via"]), x["lang"] != "en", x["date"] or "",
+                        x["sid"], x["card"], x["order"], x["id"])
             a = {
                 "Release": x["date"] or "",
                 "Set": x["set"],
@@ -510,6 +567,11 @@ class Library:
             prior = [key("art", json.loads(k)[1]) if k.startswith('["cameo-art",')
                      and key("art", json.loads(k)[1]) not in direct else k for k in prior]
         placed = seat(items, prior if o["keep"] else [])
+        if o["keep"]:
+            # Display sections independently from the stored pocket sequence.
+            if split_languages(o):
+                placed.sort(key=lambda e: (bool(e.get("via")), bool(e.get("empty")),
+                                           sort(e) if not e.get("empty") else ()))
         if (
             sum(1 + len(x.get("others", [])) for x in placed if not x.get("empty"))
             != total
@@ -524,7 +586,7 @@ class Library:
             + ("Own + separate cameos / " if cameo else "")
             + o["scope"]
             + " / "
-            + o["lang"]
+            + ("English then Japanese by date" if split_languages(o) else o["lang"])
             + " / "
             + ", ".join(o["roles"])
             + (" + World Championships" if o["world"] else " • no World Championships")
@@ -535,7 +597,7 @@ class Library:
             title=self.names[g],
             rule=rule,
             note=(
-                "Cameos last • tcgdex community / same-painting transfer • incomplete"
+                "Cameos last • community, shared artwork or corrected links • incomplete"
                 if cameo
                 else self.notes[g]
             ),

@@ -8,8 +8,30 @@ main{margin-left:222px;padding:30px 4vw 60px;max-width:1630px}h1,h2,h3{line-heig
 .portrait{float:right;width:78px;height:78px;object-fit:contain;background:white;border-radius:18px;margin-left:6px}.cards button{min-height:120px}.shelf{background:var(--wash);padding:16px 20px;border-radius:14px;margin:14px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.shelf span{margin-right:auto}.shelf button{font-size:14px}#controls select{max-width:100%}#controls label{max-width:100%}.mini{font-size:12px;color:var(--hi);font-weight:600;margin-top:6px}
 .entry{display:flow-root}.thumb{float:left;width:70px;height:98px;object-fit:contain;margin:0 14px 6px 0}.entry button{font-size:13px;margin-top:5px}.entry small{line-height:1.55}.portrait{object-fit:contain}#notice:not(:empty){padding:12px 16px;background:var(--wash);border-radius:10px}
 #notice{white-space:pre-wrap;max-height:32vh;overflow:auto}#notice:not(:empty){background:var(--wash);border-left:4px solid var(--hi);padding:15px 20px;border-radius:6px}#notice.failure{color:var(--fg);border-color:#cf7839;line-height:1.8}#recovery{margin:14px 0}
+#cameoPicker{width:min(780px,94vw);border:1px solid var(--line);border-radius:18px;padding:22px;color:var(--fg);background:var(--paper)}
+#cameoPicker::backdrop{background:#071e24aa}
+#cameoRows{max-height:49vh;overflow:auto;border-block:1px solid var(--line)}
+#cameoRows .choice{display:flex;gap:10px;align-items:center}#cameoRows label{flex:1;display:flex;gap:14px;margin:0;padding:10px;border-bottom:1px solid var(--line);cursor:pointer}
+#cameoRows label:has(input:checked){background:var(--wash)}
+#cameoRows input{flex-shrink:0}
+#cameoRows img{width:70px;height:98px;object-fit:contain}
+#cameoRows small{margin-top:4px}
+#languageSections{margin:4px 0 14px}
+#cameoPicker .row{margin-bottom:8px}
+.sectionTitle{margin:20px 0 6px;color:var(--hi)}
 </style>
 <aside><div class=brand><i class=mark></i>Folio</div><small>Workspace</small><div id=nav></div><div style="flex:1"></div><div id=side></div><button onclick="toggle()">◐　Light / dark</button><button onclick="api('quit');document.body.innerText='Folio closed. You can close this tab.'">×　Quit Folio</button></aside>
+<dialog id="cardDetail" style="max-width:94vw;background:var(--paper);color:var(--fg);border:1px solid var(--line);border-radius:14px">
+<div class=row><strong id="detailTitle"></strong><button onclick="$('cardDetail').close()">Close</button></div>
+<img id="detailImage" alt="Card reference" style="display:block;max-width:84vw;max-height:74vh;margin:auto"><small id="detailCaption"></small>
+</dialog>
+<dialog id="cameoPicker" aria-labelledby="cameoTitle">
+<h2 id="cameoTitle">Choose cameos</h2>
+<small>Each choice covers one card and all its printings for this Pokémon. Saved choices apply to the Cameos view and batch exports. Language and printing filters still apply.</small>
+<div class="row"><input type="search" id="cameoQuery" placeholder="Search card, set or number" oninput="renderCameos()"><span id="cameoCount"></span><button onclick="markVisible(true)">Check shown</button><button onclick="markVisible(false)">Uncheck shown</button></div>
+<div id="cameoRows"></div>
+<div class="row"><button onclick="resetCameos()">Reset to corrected list</button><span style="flex:1"></span><button onclick="$('cameoPicker').close()">Cancel</button><button class="primary" onclick="saveCameos()">Save choices</button></div>
+</dialog>
 <main><div id=notice role=status></div><div id=recovery hidden><p>You can use the readable packs as a draft. The catalog may be older. Every export will be marked DRAFT until you verify the folder again without errors.</p><button onclick="retryDraft()">Use readable packs as draft</button></div><div id=stage></div></main>
 <script>
 const $=s=>document.getElementById(s),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),fmt=z=>Object.entries(z||{}).map(([k,v])=>esc(k)+' '+esc(v)).join('　'),btn=(s,f,c='')=>'<button class="'+c+'" onclick="'+f+'">'+esc(s)+'</button>',tag=s=>'<span class=badge>'+esc(s)+'</span>',opt=(s,v)=>'<option '+(s==v?'selected':'')+'>'+esc(s)+'</option>'
@@ -65,12 +87,72 @@ async function scan(){if(!$('folder').value.trim())return;await api('scan',{fold
 function pager(n,size,fn){return '<div class=row>'+(offset?btn('Previous','offset-='+size+';'+fn):'')+(offset+size<n?btn('Next','offset+='+size+';'+fn):'')+'</div>'}
 function listGroups(){let cats=['Pokémon','Artists','Evolution','Sets','Themes','Computed','Cameos','Connecting','Custom'];$('cats').innerHTML=cats.map(x=>btn(x,"category='"+x+"';offset=0;listGroups()",x==category?'sel':'')).join('');keys=Object.keys(info.names).filter(k=>k.startsWith(category+'/')&&info.names[k].toLowerCase().includes($('query').value.toLowerCase())).sort((a,b)=>info.names[a].localeCompare(info.names[b]));$('result').innerHTML=tag(keys.length+' results');$('cards').innerHTML=keys.slice(offset,offset+60).map((k,i)=>{let [a,...b]=info.names[k].split('  ');return '<button onclick="openGroup(keys['+(i+offset)+'])">'+imageTag(k)+'<b>'+(b.length?'Nº '+esc(a):esc(category))+'</b>'+esc(b[0]||a)+'<small>'+esc(b[1]||'View collection →')+'</small><div class=mini>'+info.counts[k]+' records</div></button>'}).join('')||'<p>No matching records in this snapshot.</p>';$('more').innerHTML=pager(keys.length,60,'listGroups();scrollTo(0,0)')}
 function controls(){let sel=(f,name,vs)=>'<label>'+name+'<select onchange="O.'+f+'=this.value;change()">'+vs.map(s=>opt(s,O[f])).join('')+'</select></label>',check=(f,name)=>'<label><input type=checkbox '+(O[f]?'checked':'')+' onchange="O.'+f+'=this.checked;change()">'+name+'</label>',multi=(f,arr)=>arr.map(x=>'<label><input type=checkbox '+(O[f].includes(x)?'checked':'')+' onchange="multiChange(\''+f+'\',\''+x+'\',this.checked)">'+x.replaceAll('_',' ')+'</label>').join('')
-$('controls').innerHTML=sel('lang','Language',['Both','en','ja'])+sel('scope','Scope',['Printings','Artwork'])+sel('sort','Sort by',['Release','Set','Number','Rarity'])+sel('paper','Paper',['A4','Letter'])+'<p class=hint>Artwork groups by painting ID across languages. First exact picture in sort order wins, then a labelled stand-in, then text. Missing IDs stay separate by card.</p><details open><summary>Include printings</summary>'+multi('roles',info.roles)+check('world','World Championships')+'<small>Test prints are excluded by default in Folio. Unknown roles are included for review.</small></details><details><summary>Filter records</summary><small>Form grouping derived from card names • adjust in the inventory. Promo denotes the set type. Use distribution for events.</small>'+Object.entries(info.options).map(([k,v])=>'<label>'+esc(k)+'<select onchange="O.filters[\''+k+'\']=this.value;change()"><option value="">Any</option>'+v.map(x=>opt(x,O.filters[k])).join('')+'</select></label>').join('')+'</details><details open><summary>PDF contents</summary>'+multi('contents',['Cover','Sheets','Ink saver','Checklist','Shopping','Calibration'])+'<br>'+sel('style','Images',['Colour','Grey','Text'])+sel('quality','Quality',['Fine','Compact'])+check('stand','Labelled stand-ins')+check('cameos','Append documented cameos to Pokémon lists')+'</details><details><summary>Paper and binder</summary>'+sel('cuts','Cut guides',['Outline','Corners'])+'<label>Pockets<select onchange="O.pockets=+this.value;change()">'+[4,9,12].map(n=>opt(n,O.pockets)).join('')+'</select></label>'+['gap','margin'].map(f=>'<label>'+f+' (mm)<input type=number min=0 step=.5 value="'+O[f]+'" onchange="O.'+f+'=+this.value;change()"></label>').join('')+check('reduce','Tight pockets • 62 × 87 mm')+check('keep','Keep positions')+check('additions','Only new sheet inserts')+'</details>'}
+$('controls').innerHTML=sel('lang','Language',['Both','en','ja'])+sel('scope','Scope',['Printings','Artwork'])+sel('sort','Sort by',['Release','Set','Number','Rarity'])+sel('paper','Paper',['A4','Letter'])+'<div id=languageSections>'+check('splitLanguages','Separate English and Japanese')+'<small>English by release date, then Japanese by release date. Cameos start on a new page at the end. Kept pocket numbers stay fixed.</small></div>'+'<p class=hint>Artwork groups by painting ID across languages. First exact picture in sort order wins, then a labelled stand-in, then text. Missing IDs stay separate by card.</p><details open><summary>Include printings</summary>'+multi('roles',info.roles)+check('world','World Championships')+'<small>Test prints are excluded by default in Folio. Unknown roles are included for review.</small></details><details><summary>Filter records</summary><small>Form grouping derived from card names • adjust in the inventory. Promo denotes the set type. Use distribution for events.</small>'+Object.entries(info.options).map(([k,v])=>'<label>'+esc(k)+'<select onchange="O.filters[\''+k+'\']=this.value;change()"><option value="">Any</option>'+v.map(x=>opt(x,O.filters[k])).join('')+'</select></label>').join('')+'</details><details open><summary>PDF contents</summary>'+multi('contents',['Cover','Sheets','Ink saver','Checklist','Shopping','Calibration'])+'<br>'+sel('style','Images',['Colour','Grey','Text'])+sel('quality','Quality',['Fine','Compact'])+check('stand','Labelled stand-ins')+(G.startsWith('Cameos/')?'':check('cameos','Append documented cameos to Pokémon lists'))+'</details><details><summary>Paper and binder</summary>'+sel('cuts','Cut guides',['Outline','Corners'])+'<label>Pockets<select onchange="O.pockets=+this.value;change()">'+[4,9,12].map(n=>opt(n,O.pockets)).join('')+'</select></label>'+['gap','margin'].map(f=>'<label>'+f+' (mm)<input type=number min=0 step=.5 value="'+O[f]+'" onchange="O.'+f+'=+this.value;change()"></label>').join('')+check('reduce','Tight pockets • 62 × 87 mm')+check('keep','Keep positions')+check('additions','Only new sheet inserts')+'</details>';syncSections()}
 function multiChange(f,v,on){O[f]=O[f].filter(x=>x!==v);if(on)O[f].push(v);change()}
-function change(){page=offset=0;if(G)view()}
-async function openGroup(g){G=g;O=await api('options',{g});page=offset=0;scrollTo(0,0);stage.innerHTML='<div class=row>'+btn('‹ Library',"go('Library')")+'</div><div class=row><h1>'+esc(info.names[g])+'</h1>'+btn('Easy cutouts','cutouts()')+btn('Save','save(true)')+btn('Save as custom','custom()')+btn('Export…','planRun({g:G,o:O,force:true})','primary')+'</div><div id=stats></div><div class=split><div class=panel id=controls></div><div><div class=preview id=proof>Preparing preview…</div><div id=inventory></div></div></div>';controls();if(G.startsWith('Custom/'))$('controls').insertAdjacentHTML('afterbegin','<details><summary>Hand-pick printings</summary><input id=pick placeholder="Name, set or card ID" oninput="pickRows()"><div id=picks></div></details>');view()}
+function syncSections(){
+ const both=O.lang==='Both'
+ $('languageSections').hidden=!both
+ const sort=$('controls').querySelectorAll('select')[2]
+ sort.disabled=both&&O.splitLanguages
+ sort.value=sort.disabled?'Release':O.sort
+}
+function change(){syncSections();page=offset=0;if(G)view()}
+let cameoRows=[],cameoGroup=''
+async function chooseCameos(){
+ const g=G,rows=await api('cameoList',{g})
+ if(G!==g)return
+ cameoGroup=g;cameoRows=rows
+ $('cameoTitle').textContent='Choose cameos · '+info.names[g]
+ $('cameoQuery').value=''
+ renderCameos()
+ $('cameoPicker').showModal()
+}
+function cameoCount(){
+ $('cameoCount').textContent=cameoRows.filter(x=>x.enabled).length+' of '+cameoRows.length+' cards selected'
+}
+function enlargeCameo(i){
+ const r=cameoRows[i]
+ $('detailTitle').textContent=r.title+' · '+r.number
+ $('detailCaption').textContent=r.set+' · '+r.caption
+ $('detailImage').src=location.pathname+'/detail/'+encodeURIComponent(r.image)
+ $('cardDetail').showModal()
+}
+function renderCameos(){
+ const q=$('cameoQuery').value.trim().toLowerCase()
+ $('cameoRows').innerHTML=cameoRows.map((r,i)=>{
+  const title=r.title+(r.english&&r.english!==r.title?' / '+r.english:'')
+  const detail=[r.lang.toUpperCase(),r.number,r.set,r.date].join(' · ')
+  if(![title,detail,r.card].join(' ').toLowerCase().includes(q))return ''
+  const source=!r.default?'Correction · wrong artwork in original source':r.via==='corrected art'?'Corrected alternate artwork':r.via==='same-painting'?'Same artwork as a documented cameo':r.via
+  return '<div class=choice><label><input type=checkbox '+(r.enabled?'checked':'')+' onchange="cameoRows['+i+'].enabled=this.checked;cameoCount()">'+
+    (r.image?'<img loading=lazy alt="Card reference" src="'+location.pathname+'/card/'+encodeURIComponent(r.image)+'">':'')+
+    '<span><b>'+esc(title)+'</b><small>'+esc(detail)+'</small><small>'+esc(source)+' · '+esc(r.image?r.caption:'No picture')+'</small></span></label>'+(r.image?btn('Enlarge','enlargeCameo('+i+')'):'')+'</div>'
+ }).join('')||'<p>No documented cameos match.</p>'
+ $('cameoRows').scrollTop=0
+ cameoCount()
+}
+function markVisible(enabled){
+ $('cameoRows').querySelectorAll('input').forEach(box=>{box.checked=enabled;box.onchange()})
+}
+function resetCameos(){cameoRows.forEach(r=>r.enabled=r.default);renderCameos()}
+async function saveCameos(){
+ const choices=Object.fromEntries(cameoRows.map(r=>[r.card,r.enabled]))
+ await api('cameoSet',{g:cameoGroup,choices})
+ $('cameoPicker').close()
+ info=await api('info')
+ if(G===cameoGroup)change()
+}
+function groupLabel(e){
+ if(!e)return ''
+ if(e.empty)return 'Reserved'
+ if(e.via)return 'Cameos'
+ return O.lang==='Both'&&O.splitLanguages?(e.lang==='en'?'English':'Japanese'):''
+}
+async function openGroup(g){G=g;O=await api('options',{g});page=offset=0;scrollTo(0,0);stage.innerHTML='<div class=row>'+btn('‹ Library',"go('Library')")+'</div><div class=row><h1>'+esc(info.names[g])+'</h1>'+((g.startsWith('Pokémon/')||g.startsWith('Cameos/'))?btn('Choose cameos','chooseCameos()'):'')+btn('Easy cutouts','cutouts()')+btn('Save','save(true)')+btn('Save as custom','custom()')+btn('Export…','planRun({g:G,o:O,force:true})','primary')+'</div><div id=stats></div><div class=split><div class=panel id=controls></div><div><div class=preview id=proof>Preparing preview…</div><div id=inventory></div></div></div>';controls();if(G.startsWith('Custom/'))$('controls').insertAdjacentHTML('afterbegin','<details><summary>Hand-pick printings</summary><input id=pick placeholder="Name, set or card ID" oninput="pickRows()"><div id=picks></div></details>');view()}
 async function view(){let id=++rev,d=await api('view',{g:G,o:O,page,offset});if(id!=rev)return;if(!d.total){$('stats').innerHTML=imageTag(G)+'<p>No matching entries. Check the filters or add a pack containing this subject.</p>';$('proof').innerHTML='No cutouts to print';$('inventory').innerHTML='';return}page=d.page;records=d.entries;let [w,h,a,b,g,x,y,l,t]=d.grid
 $('stats').innerHTML=tag(d.issues.length?'DRAFT • '+d.issues.join(', '):'Pending PDF validation')+'　'+tag(info.library.missing.length+' files missing')+'<p>'+d.printings+' printings　 /　 '+d.cameos+' cameo entries　 /　 '+d.total+' pockets　 /　 '+d.owned+' owned　 /　 '+fmt(d.languages)+'<br>'+fmt(d.pictures)+'</p>'+esc(d.rule)+'<small>Excluded　'+fmt(d.excluded)+' • '+esc(d.note)+'</small><p>'+x+' × '+y+' grid • '+a+' × '+b+' mm'+(Math.min(l,t)<6?'　<span class=warning>Narrow printer margin • '+Math.min(l,t).toFixed(1)+' mm</span>':'')+'</p>'
+const jumps=Object.entries(d.sections).filter(([k,v])=>v!==null)
+if(jumps.length>1)$('stats').insertAdjacentHTML('beforeend','<div class=row>Preview '+jumps.map(([k,v])=>btn(k,'page='+v+';view()')).join('')+'</div>')
 if(d.review){
  const toggleReview=document.createElement('button')
  toggleReview.textContent=d.reviewed?'Undo review':'Review codes and contradictions'
@@ -78,7 +160,7 @@ if(d.review){
  $('stats').append(toggleReview)
 }
 $('proof').innerHTML=d.preview?'<div class=row>'+btn('‹','page=Math.max(0,page-1);view()')+' Page '+(page+1)+' of '+d.pages+' '+btn('›','page++;view()')+'</div><img alt="Actual PDF page" src="data:image/png;base64,'+d.preview+'">':d.pages?'Preview available after exports':'No pages selected'
-$('inventory').innerHTML='<h3 style="margin-top:22px">Binder inventory</h3>'+records.map((e,i)=>e.empty?'<p>Reserved pocket '+e.pos+'</p>':((e.via&&!records[i-1]?.via)?'<h3>Documented cameos</h3><small>Community records and same-painting transfers</small>':'')+'<div class="line entry">'+(e.image?'<img class=thumb loading=lazy alt="'+esc(e.caption||'Exact printing')+'" src="'+location.pathname+'/card/'+encodeURIComponent(e.id)+'">':'')+btn(e.owned?'Owned':'Wanted','own('+i+')','right '+(e.owned?'sel':''))+'<b>'+e.pos+'　'+esc(e.name)+'</b>　'+esc(e.number)+'<small>'+esc(e.artist+' • '+e.set+' • '+e.printing+' • '+e.mode+' '+e.caption+(e.via?' • Cameo via '+e.via:''))+'</small>'+(e.issues?.some(z=>/^(Unknown|Contradiction)/.test(z))?'<small class=warning>'+esc(e.issues.join(' • '))+'</small>':'')+(e.others?.length?'<details><summary>Other printings</summary>'+esc(e.others.join(' • '))+'</details>':'')+btn(e.filters.form+' • Edit form','correct('+i+')')+(G.startsWith('Custom/')?btn('Exclude','exclude('+i+')'):'')+'</div>').join('')+pager(d.total,50,'view()')}
+$('inventory').innerHTML='<h3 style="margin-top:22px">Binder inventory</h3>'+records.map((e,i)=>e.empty?'<p>Reserved pocket '+e.pos+'</p>':((groupLabel(e)&&groupLabel(e)!==groupLabel(records[i-1]))?'<h3 class=sectionTitle>'+groupLabel(e)+'</h3>':'')+'<div class="line entry">'+(e.image?'<img class=thumb loading=lazy alt="'+esc(e.caption||'Exact printing')+'" src="'+location.pathname+'/card/'+encodeURIComponent(e.id)+'">':'')+btn(e.owned?'Owned':'Wanted','own('+i+')','right '+(e.owned?'sel':''))+'<b>'+e.pos+'　'+esc(e.name)+'</b>　'+esc(e.number)+'<small>'+esc(e.lang.toUpperCase()+' • '+e.artist+' • '+e.set+' • '+e.printing+' • '+e.mode+' '+e.caption+(e.via?' • Cameo via '+e.via:''))+'</small>'+(e.issues?.some(z=>/^(Unknown|Contradiction)/.test(z))?'<small class=warning>'+esc(e.issues.join(' • '))+'</small>':'')+(e.others?.length?'<details><summary>Other printings</summary>'+esc(e.others.join(' • '))+'</details>':'')+btn(e.filters.form+' • Edit form','correct('+i+')')+(G.startsWith('Custom/')?btn('Exclude','exclude('+i+')'):'')+'</div>').join('')+pager(d.total,50,'view()')}
 let picks=[]
 async function pickRows(){let q=$('pick').value;let next=await api('pick',{query:q});if(!$('pick')||$('pick').value!==q)return;picks=next;$('picks').innerHTML=picks.map(([id,label],i)=>btn((O.plus.includes(id)?'✓ ':'＋ ')+label,'addPick('+i+')')).join('')}
 function addPick(i){let id=picks[i][0];O.minus=O.minus.filter(k=>k!=id);if(!O.plus.includes(id))O.plus.push(id);pickRows();view()}

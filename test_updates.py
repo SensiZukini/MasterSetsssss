@@ -81,6 +81,51 @@ class Additions(unittest.TestCase):
             with self.assertRaises(ValueError):
                 scan(td, True)
 
+    def test_languages_and_cameo_choices(self):
+        from printing import pageset
+        with tempfile.TemporaryDirectory() as td:
+            shutil.copy(src, Path(td) / "demo.papack")
+            l = Library(scan(td, True))
+            o = dict(defaults, splitLanguages=True, sort="Number")
+            d = l.select("Pokémon/6", o, [])
+            labels = [section(e, o) for e in d["entries"]]
+            self.assertEqual(list(dict.fromkeys(labels)), ["English", "Japanese", "Cameos"])
+            for label in ("English", "Japanese"):
+                dates = [e["date"] for e in d["entries"] if section(e, o)==label]
+                self.assertEqual(dates, sorted(dates))
+            for kind, rows in pageset(d, o):
+                if rows:
+                    self.assertEqual(len({section(e,o) for e in rows}), 1)
+            prior = [e["slot"] for e in reversed(d["entries"])]
+            guest = next(e["card"] for e in d["entries"] if e["via"])
+            l.apply_cameos({"6": {guest: False}})
+            for g in ["Pokémon/6", "Cameos/6"]:
+                self.assertNotIn(guest, [e["card"] for e in l.select(g,o,[])["entries"]])
+            fixed = l.select("Pokémon/6", dict(o, keep=True), [], prior)
+            self.assertEqual(prior, [e["slot"] for e in sorted(fixed["entries"], key=lambda e:e["pos"])])
+            l.apply_cameos({})
+            self.assertIn(guest, l.groups["Cameos/6"])
+            self.assertFalse(l.select("Pokémon/6", dict(o, cameos=False), [])["cameos"])
+
+    def test_move_only_documented_cameo_to_alternate_art(self):
+        from test_folio import catalog
+        from demo import pack
+        with tempfile.TemporaryDirectory() as td:
+            d = catalog()
+            c, alt = [row[0] for row in d.execute(
+                "select id from cards where id not in (select card_id from card_species where dex=1) limit 2")]
+            d.execute("delete from cameos")
+            d.execute("insert into cameos values(?,1,'tcgdex')", (c,))
+            d.execute("update cards set painting_id='pokemon-communication-30in' where id=?", (c,))
+            d.execute("update cards set painting_id='pokemon-communication-xz5t' where id=?", (alt,))
+            d.commit()
+            pack(Path(td)/"test.papack", {"catalog.sqlite":d.serialize()})
+            l = Library(scan(td,True))
+            self.assertEqual(list(l.groups["Cameos/1"]), [alt])
+            self.assertNotIn("Cameos/25", l.groups)
+            l.apply_cameos({"1":{c:True,alt:False}})
+            self.assertEqual(list(l.groups["Cameos/1"]), [c])
+
     def test_corpus_stable_ids(self):
         from unittest.mock import patch
         base = starter()

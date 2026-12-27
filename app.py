@@ -26,10 +26,13 @@ prefs = get(
 )
 prefs.setdefault("corrections", {})
 prefs.setdefault("reviews", {})
+prefs.setdefault("cameoChoices", {})
 prefs["globalOptions"].setdefault("cameos", True)
 for group_options in prefs["options"].values():
     group_options.setdefault("cameos", True)
 lib = Library(active, prefs["corrections"]) if active else None
+if lib:
+    lib.apply_cameos(prefs["cameoChoices"])
 jobs = get("jobs", [])
 paused = get("paused", False)
 for j in jobs:
@@ -259,6 +262,7 @@ def fill_art():
 def activate(new):
     global lib, active, plan
     candidate = Library(new, prefs["corrections"])
+    candidate.apply_cameos(prefs["cameoChoices"])
     report = {"affected": {}, "snapshot": new["created"]}
     if lib:
         progress("Comparing snapshots…")
@@ -470,7 +474,7 @@ def worker():
                 )
                 temp.rename(exports / name)
                 prefs["positions"][pk] = dict(
-                    pockets=o["pockets"], slots=[e["slot"] for e in data["entries"]]
+                    pockets=o["pockets"], slots=[e["slot"] for e in sorted(data["entries"], key=lambda e:e["pos"])]
                 )
                 prefs["options"][g] = o
                 prefs["history"][g] = dict(
@@ -674,6 +678,41 @@ def action(a, b):
                 if k in ("cards", "variants", "images")
             },
         )
+    if a in ("cameoList", "cameoSet"):
+        check(g in lib.names and g.startswith(("Pokémon/", "Cameos/")), "Choose a Pokémon")
+        dex = g.split("/")[1]
+        i = int(dex)
+        candidates = {**lib.cameo_removed.get(i, {}), **lib.cameo_sources.get(i, {})}
+        defaults_for_species = lib.cameo_sources.get(i, {})
+        if a == "cameoSet":
+            check(not busy and not any(j["state"] in ("running", "pending") for j in jobs),
+                  "Finish or cancel the export before changing cameos.")
+            overrides = dict(prefs["cameoChoices"].get(dex, {}))
+            if b.get("reset"):
+                overrides.clear()
+            for cid, value in b.get("choices", {}).items():
+                check(cid in candidates and type(value) is bool, "Invalid cameo choice")
+                if value == (cid in defaults_for_species):
+                    overrides.pop(cid, None)
+                else:
+                    overrides[cid] = value
+            if overrides:
+                prefs["cameoChoices"][dex] = overrides
+            else:
+                prefs["cameoChoices"].pop(dex, None)
+            lib.apply_cameos(prefs["cameoChoices"])
+            plan = None
+            save()
+        rows = []
+        for cid, via in candidates.items():
+            e = next((x for x in lib.entries[cid] if x["image"]), lib.entries[cid][0])
+            rows.append(dict(card=cid, via=via, default=cid in defaults_for_species,
+                             enabled=cid in lib.groups.get("Cameos/"+dex, {}),
+                             title=e["name"], english=e["english"], number=e["number"],
+                             lang=e["lang"], set=e["set"], date=(e["date"] or "")[:10],
+                             image=e["id"] if e["image"] else None,
+                             caption=e["caption"] or "Card reference"))
+        return sorted(rows, key=lambda x:(not x["default"], x["lang"], x["date"], x["card"]))
     if a == "options":
         return opts(g)
     if a == "view":
@@ -695,9 +734,14 @@ def action(a, b):
                 doc.close()
                 preview = base64.b64encode(out.getvalue()).decode()
         entries = data.pop("entries")
+        if o["keep"] and not split_languages(o):
+            entries.sort(key=lambda e: bool(e.get("via")))
         return dict(
             data,
             pages=len(parts),
+            sections={name: next((i for i, (_, rows) in enumerate(parts)
+                                  if rows and section(rows[0], o) == name), None)
+                      for name in dict.fromkeys(section(e, o) for e in entries)},
             page=index,
             preview=preview,
             entries=entries[b["offset"] : b["offset"] + 50],
@@ -878,10 +922,13 @@ def action(a, b):
         check(not any(j["state"] == "running" for j in jobs), "Wait for exports")
         copy = json.loads((root / "Backup.json").read_text("utf8"))
         copy.setdefault("reviews", {})
+        copy.setdefault("cameoChoices", {})
         check(copy.keys() == prefs.keys(), "Wrong backup")
         put("beforeRestore", prefs)
         prefs = copy
         lib = Library(active, prefs["corrections"]) if active else None
+        if lib:
+            lib.apply_cameos(prefs["cameoChoices"])
         customs()
     elif a == "csv":
         csvfile(
@@ -912,11 +959,11 @@ thumb_slots = threading.BoundedSemaphore(3)
 
 
 @functools.lru_cache(maxsize=120)
-def thumbnail(loc, digest):
+def thumbnail(loc, digest, size=240):
     check(loc[2] < 40000000, "Large picture")
     raw = io.BytesIO()
     stream(loc, digest, raw)
-    return feeds.decode(raw.getvalue(), 240)
+    return feeds.decode(raw.getvalue(), size)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -934,14 +981,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_GET(self):
-        if self.path.startswith("/" + token + "/card/"):
+        large = self.path.startswith("/" + token + "/detail/")
+        if large or self.path.startswith("/" + token + "/card/"):
             try:
                 k = unquote(self.path.split("/")[-1])
                 card, variant = json.loads(k)
                 current = lib
                 entry = next(e for e in current.entries.get(card, []) if e["id"] == k)
                 with thumb_slots:
-                    self.reply(thumbnail(tuple(current.lib["files"][entry["image"]]), entry["sha"]), "image/jpeg")
+                    self.reply(thumbnail(tuple(current.lib["files"][entry["image"]]), entry["sha"], 1400 if large else 240), "image/jpeg")
             except Exception:
                 self.send_error(404)
             return

@@ -1,13 +1,19 @@
-# Folio • 1.1.2 • Windows x64
+# Folio • 1.2 • Windows x64
 
 Folio makes personal-use binder inserts from local packs. It runs independently of Pocket Archive. Extract the ZIP and double-click **Start Folio.cmd**. Use **Quit Folio** when done.
 
-[**Download Folio 1.1.2 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-1.1.2-Windows-x64.zip)
+[**Download Folio 1.2 for Windows x64**](https://github.com/SensiZukini/MasterSetsssss/raw/refs/heads/main/Folio-1.2-Windows-x64.zip)
 
 
 ## If verification stops
 
-Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 1.1.2 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
+Quit earlier copies with **Quit Folio**, then extract this build to a new directory. Verify your existing folder with Test mode off. Folio 1.2 lists the relative filenames and reasons when a file cannot be read. Confirmed AppleDouble metadata is ignored. If a catalog is readable, **Use readable packs as draft** lets you review the other packs. This may select an older catalog. Recheck the folder normally once the issues are resolved. The scanner should never need you to delete or rename original files.
+
+## New in 1.2
+
+- Select **Both** and check **Separate English and Japanese**. English cards come first, then Japanese cards. Each section starts a new page and follows release dates. Cameos form a separate final section, English first then Japanese. Uncheck the option to return to your selected sort. Artwork scope still chooses one representative per painting across languages. Keep positions preserves saved numbers even when pages display in another order.
+- In Library, open a Pokémon or a Cameos collection and click **Choose cameos**. Search, enlarge a reference, check or uncheck individual cards, then **Save choices**. Check shown and Uncheck shown apply to the search results. Reset to corrected list restores the defaults when saved. A choice covers every printing of that card for this Pokémon and follows you into batch exports and backups. Use the separate Append checkbox to hide the entire appendix.
+- The source sometimes attributes alternate art to the base card. Local painting-specific corrections cover Pokémon Communication, Choice Band, Beast Ring, Lillie, Tate & Liza and Professor Elm’s Lecture. Original mismatches remain available unchecked. A Pokémon's own cards are excluded from its cameo list. Artwork assignments are still drafts. Re-export to refresh older PDFs.
 
 ## New in 1.1.2
 
@@ -31,7 +37,7 @@ Use the **Windows x64 portable ZIP** distributed with this build. The developer 
 - **Start with the Pokédex** opens a 1,025-species directory even without packs. Its reference metadata comes from the supplied fixture. This is a directory, not a card inventory. Empty species stay visible. Only subjects with matching cards generate PDFs.
 - **Check & fill portraits** checks local artwork and fetches missing species pictures from the PokéAPI sprites project on GitHub. Portraits appear on tiles and colour covers. They never substitute for a card scan. The download can take several minutes. Retry to fill any gaps.
 - **Updates → Latest English with reference pictures** checks PokemonTCG/pokemon-tcg-data on GitHub and gets images from images.scrydex.com. It adds a separately identified draft to the working lists using explicit national Pokédex links and artist credits. It does not infer finishes, cameos or artwork identities. Running it again refreshes that release. Use the CardCorpus check for intervening releases. An English set with a matching normalized name in the pack takes precedence. Hide online additions to return to just the pack. For Japanese sets and full variant data use **Recheck pack folder** after adding files.
-- **Cameos** appear by default at the end of newly sorted Pokémon lists with source labels. Use the checkbox under PDF contents to omit them. Saved pocket order has priority when keeping positions. Cameos depend on the supplied catalog. The online feed does not provide this coverage.
+- **Cameos** appear by default at the end of newly sorted Pokémon lists with source labels. Use the checkbox under PDF contents to omit them. Saved pocket numbers are retained when keeping positions. Cameos depend on the supplied catalog. The online feed does not provide this coverage.
 - **Easy cutouts** sets the gap to zero and uses shared edges for straight cuts at 63 × 88 mm. It selects sheets and calibration. Check your printer margins.
 - **Generate All** offers separate Pokémon, illustrator or combined runs. Review the estimate, click Start export, then **Save PDF ZIP** in Exports for a local archive of the most recent batch. ZIP creation requires space for a second copy. Export folders retain their CSV files and manifests.
 - Internet use is limited to requested updates and portrait downloads. Requests include public indexes, selected sets, species IDs and reference picture IDs. It never uploads packs, pictures, preferences or ownership. Cached data works offline.

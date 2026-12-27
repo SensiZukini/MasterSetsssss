@@ -1,3 +1,9 @@
+## Folio 1.2
+
+Compared community cameo records with TCGdex revision eb3a58d4 and checked selected alternate illustrations locally. Not every cameo was visually inspected. The source remains incomplete. Corrections are overlays on the local catalog.
+
+Tested the selector, search, larger card display, bulk unchecking, individual rechecking, persistence, backup restore, saved positions and two-subject batch ZIP. Real bilingual A4 and Letter samples had separate English, Japanese and cameo pages in sheets, checklists and shopping lists. The date order and lack of duplicate printing IDs were checked separately. Generated tests exercised single and combined languages, opt-out and corrected links.
+
 ## Folio 1.1.2 export controls
 
 Isolated tests verified that clearing history persists across reads and preserves pending and running jobs, binder positions, package history and files. Browser tests exercised cancellation and confirmation of the clear action. The latest folder lookup handles moved or removed packages and prioritizes saved sheets.

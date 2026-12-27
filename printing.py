@@ -11,7 +11,7 @@ from pypdf import PdfReader
 
 font = TTFont("Folio", str(Path(__file__).with_name("Print.ttf")))
 fm.registerFont(font)
-TEMPLATE = "6"
+TEMPLATE = "7"
 ink = "#142C40"
 teal = "#006962"
 grey = "#42576A"
@@ -61,8 +61,12 @@ def pageset(data, o):
     live = [x for x in items if not x.get("empty")]
     def sections(rows):
         # Keep pocket numbers even when newly appended direct cards follow old cameos.
-        for cameo in (False, True):
-            yield [e for e in rows if bool(e.get("via")) == cameo]
+        groups = defaultdict(list)
+        for entry in rows:
+            groups[section(entry, o)].append(entry)
+        if "Cameos" in groups:
+            groups["Cameos"] = groups.pop("Cameos")
+        yield from groups.values()
 
     for kind in o["contents"]:
         if kind in ["Cover", "Calibration"]:
@@ -75,7 +79,9 @@ def pageset(data, o):
             n = int((h - 75) / 10)
             for group in sections(live):
                 if kind == "Shopping":
-                    group = sorted((e for e in group if not e["owned"]), key=lambda e:e["sid"])
+                    group = [e for e in group if not e["owned"]]
+                    if not split_languages(o):
+                        group.sort(key=lambda e:e["sid"])
                 for i in range(0, len(group), n):
                     yield kind, group[i:i + n]
 
@@ -229,8 +235,8 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
                     span = w - 2*l
                 c.setFillColor(grey)
                 c.setFont("Folio", 7)
-                section = "Cameos" if items[0].get("via") else "Binder"
-                sheet = f"{data['title']}    /    {section}    •    {items[0]['pos']:04} – {items[-1]['pos']:04}"
+                heading = section(items[0], o)
+                sheet = f"{data['title']}    /    {heading}    •    {items[0]['pos']:04} – {items[-1]['pos']:04}"
                 sheet += "    /    Placeholders    •    " + tag
                 while fm.stringWidth(sheet, "Folio", 7) > span * mm:
                     sheet = sheet[1:]
@@ -248,7 +254,7 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
             text(
                 15,
                 16,
-                "F O L I O     /     " + kind.upper() + ("   /   CAMEOS" if items and items[0].get("via") else "") + "     •     PERSONAL USE",
+                "F O L I O     /     " + kind.upper() + ("   /   " + section(items[0], o).upper() if items else "") + "     •     PERSONAL USE",
                 9,
                 color=teal,
             )
@@ -356,7 +362,7 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
                 shopping = kind == "Shopping"
                 text(15, 38, data["rule"], 8)
                 if items and items[0].get("via"):
-                    text(15, 42, "Documented cameos • community or same-painting evidence", 7, color=rust)
+                    text(15, 42, "Cameos • sources shown beside each entry", 7, color=rust)
                 text(
                     15,
                     h - 17,
@@ -467,7 +473,7 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
                         for e in data["entries"]
                         if not e.get("empty") and not e["owned"]
                     ),
-                    key=lambda e: (bool(e["via"]), e["sid"]),
+                    key=lambda e: 0 if split_languages(o) else (bool(e["via"]), e["sid"]),
                 )
             ],
         )
@@ -475,10 +481,10 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
         live = [e for e in data["entries"] if not e.get("empty")]
         csvfile(folder / "By set.csv", [
             ["Section","Set","Language","Position","Number","Name","Printing","Picture","Shows","Card","Variant","Other printings"],
-            *[["Cameo "+e["via"] if e["via"] else "Main", e["set"], e["lang"], e["pos"],
+            *[["Cameo "+e["via"] if e["via"] else section(e, o), e["set"], e["lang"], e["pos"],
                e["number"], e["name"], e["printing"], e["mode"], e["caption"], e["card"],
                e["variant"], " | ".join(e.get("others", []))]
-              for e in sorted(live, key=lambda e:(bool(e["via"]),e["sid"],e["pos"]))]
+              for e in sorted(live, key=lambda e:(bool(e["via"]),e["lang"] if split_languages(o) else "",e["sid"],e["pos"]))]
         ])
     for f in folder.iterdir():
         with f.open("rb") as h:
@@ -489,7 +495,7 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
         catalog=lib["catalog_sha256"],
         snapshot=lib["created"],
         status=status(data, lib),
-        version="1.1.2",
+        version="1.2",
         template=TEMPLATE,
         pages=counts,
         fingerprint=fp,
