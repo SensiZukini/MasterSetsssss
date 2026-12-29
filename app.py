@@ -66,16 +66,31 @@ def opts(g):
     return prefs["options"].get(g, prefs["globalOptions"])
 
 
-def choose(g, o, L=None):
+def position_key(g, scope, separate=None):
+    return key(g, scope, separate) if separate else key(g, scope)
+
+
+def choose(g, o, L=None, separate=None):
     L = L or lib
+    if o["lang"] == "All":
+        combined, fp, pk = choose(g, dict(o, lang="Both"), L)
+        combined["singleLanguages"] = {}
+        hashes = [fp]
+        for lang in ("en", "ja"):
+            selected, digest, _ = choose(g, dict(o, lang=lang), L, lang)
+            selected.pop("portrait", None)
+            combined["singleLanguages"][lang] = selected
+            combined["issues"] = list(dict.fromkeys(combined["issues"] + selected["issues"]))
+            hashes.append(digest)
+        return combined, hashof(hashes), pk
     if o["scope"] == "Both":
-        master, first, pk = choose(g, dict(o, scope="Printings"), L)
-        art, second, _ = choose(g, dict(o, scope="Artwork"), L)
+        master, first, pk = choose(g, dict(o, scope="Printings"), L, separate)
+        art, second, _ = choose(g, dict(o, scope="Artwork"), L, separate)
         art.pop("portrait", None)
         master["artwork"] = art
         master["issues"] = list(dict.fromkeys(master["issues"] + art["issues"]))
         return master, hashof([first, second]), pk
-    pk = key(g, o["scope"])
+    pk = position_key(g, o["scope"], separate)
     prior = prefs["positions"].get(pk, {})
     if o["keep"] and prior:
         check(
@@ -480,10 +495,12 @@ def worker():
                     + uuid4().hex[:10]
                 )
                 temp.rename(exports / name)
-                for scope, selected in scope_selections(data, o):
-                    prefs["positions"][key(g, scope)] = dict(
-                        pockets=o["pockets"], slots=[e["slot"] for e in sorted(selected["entries"], key=lambda e:e["pos"])]
-                    )
+                for language, group, options in language_selections(data, o):
+                    separate = options["lang"] if language and options["lang"] != "Both" else None
+                    for scope, selected in scope_selections(group, options):
+                        prefs["positions"][position_key(g, scope, separate)] = dict(
+                            pockets=o["pockets"], slots=[e["slot"] for e in sorted(selected["entries"], key=lambda e:e["pos"])]
+                        )
                 prefs["options"][g] = o
                 prefs["history"][g] = dict(
                     fp=fp,
@@ -732,6 +749,7 @@ def action(a, b):
         if parts:
             label, data, o, part = parts[index]
         data.pop("artwork", None)
+        data.pop("singleLanguages", None)
         preview = ""
         if parts and not busy and not any(j["state"] == "running" for j in jobs):
             import pypdfium2 as pdfium
@@ -752,7 +770,7 @@ def action(a, b):
             data,
             edition=label, pages=len(parts),
             sections={name: next((i for i, (_, _, _, (_, rows)) in enumerate(parts)
-                                  if parts[i][2]["scope"] == o["scope"] and rows and section(rows[0], o) == name), None)
+                                  if parts[i][2]["lang"] == o["lang"] and parts[i][2]["scope"] == o["scope"] and rows and section(rows[0], o) == name), None)
                       for name in dict.fromkeys(section(e, o) for e in entries)},
             page=index,
             preview=preview,

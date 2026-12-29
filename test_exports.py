@@ -27,6 +27,18 @@ class Exports(unittest.TestCase):
         self.assertEqual(sum(label.startswith("Checklist") for label, _, _ in variants), 4)
         self.assertEqual(len(variants), 18)
 
+    def test_three_languages(self):
+        en, ja = {"entries": [{"lang":"en"}]}, {"entries": [{"lang":"ja"}]}
+        both = {"entries": en["entries"] + ja["entries"], "singleLanguages": {"en":en, "ja":ja}}
+        options = dict(app.defaults, lang="All", contents=["Sheets", "Printing guide"])
+        variants = list(app.editions(both, options))
+        self.assertEqual([label for label, _, _ in variants],
+                         ["Sheets-English", "Sheets-Japanese", "Sheets-Combined", "Printing guide"])
+        self.assertEqual([o["lang"] for _, _, o in variants], ["en", "ja", "Both", "Both"])
+        self.assertEqual([data for _, data, _ in variants], [en, ja, both, both])
+        ja["entries"] = []
+        self.assertFalse(any("Japanese" in label for label, _, _ in app.editions(both, options)))
+
     def test_clear_and_open(self):
         folder = app.exports / "Folio-Sample"
         folder.mkdir()

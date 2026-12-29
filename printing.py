@@ -11,7 +11,7 @@ from pypdf import PdfReader
 
 font = TTFont("Folio", str(Path(__file__).with_name("Print.ttf")))
 fm.registerFont(font)
-TEMPLATE = "7"
+TEMPLATE = "8"
 ink = "#142C40"
 teal = "#006962"
 grey = "#42576A"
@@ -64,7 +64,34 @@ def scope_selections(data, o):
         yield o["scope"], data
 
 
+LANGUAGE_LABELS = {"en": "English", "ja": "Japanese", "Both": "Combined"}
+
+
+def language_selections(data, o):
+    if o.get("lang") != "All":
+        yield "", data, o
+        return
+    for lang, label in LANGUAGE_LABELS.items():
+        selected = data if lang == "Both" else data["singleLanguages"][lang]
+        if not any(not e.get("empty") for e in selected["entries"]):
+            continue
+        contents = [k for k in o["contents"]
+                    if lang == "Both" or k not in ("Printing guide", "Calibration")]
+        if lang != "Both" and "portrait" in data:
+            selected = dict(selected, portrait=data["portrait"])
+        yield label, selected, dict(o, lang=lang, contents=contents)
+
+
 def editions(data, o):
+    for language, group, options in language_selections(data, o):
+        for label, selected, settings in scope_editions(group, options):
+            kind = settings["contents"][0]
+            if language and kind not in ("Printing guide", "Calibration"):
+                label = kind + "-" + language + label[len(kind):]
+            yield label, selected, settings
+
+
+def scope_editions(data, o):
     """Share reference pages across styles and printer instructions across scopes."""
     papers = ["A4", "Letter"] if o["paper"] == "Both" else [o["paper"]]
     styles = ["Colour", "Grey", "Text"] if o["style"] == "All" else [o["style"]]
@@ -214,7 +241,7 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
             c.restoreState()
 
         # Keep attribution inside the trim, separate from the source scan.
-        rail(a - .52, b - 2, "Pocket Archive", 3.6, "#BEC7CA")
+        rail(a - .52, b - 2, "PocketfolioStudio", 3.6, "#BEC7CA")
         if e.get("empty"):
             text(left, y + 44, f"{n:04}   Reserved • removed", 10, width)
             return
@@ -512,8 +539,12 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
             pdf(tmp, lib, selected, settings, parts[start : start + 60], tick)
             tmp.rename(folder / name)
             counts[label] += len(parts[start : start + 60])
-    for scope, selected in scope_selections(data, o):
-        write_lists(folder, selected, o, "-" + scope if o["scope"] == "Both" else "")
+    low_resolution = []
+    for language, group, options in language_selections(data, o):
+        for scope, selected in scope_selections(group, options):
+            suffix = ("-" + language if language else "") + ("-" + scope if o["scope"] == "Both" else "")
+            write_lists(folder, selected, options, suffix)
+            low_resolution.extend(e["pos"] for e in selected["entries"] if e.get("dpi", 300) < 300)
     for f in folder.iterdir():
         with f.open("rb") as h:
             outputs[f.name] = hashlib.file_digest(h, "sha256").hexdigest()
@@ -523,12 +554,12 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
         catalog=lib["catalog_sha256"],
         snapshot=lib["created"],
         status=status(data, lib),
-        version="1.3",
+        version="1.4",
         template=TEMPLATE,
         pages=counts,
         fingerprint=fp,
         outputs=outputs,
-        low_resolution=[e["pos"] for _, selected in scope_selections(data, o) for e in selected["entries"] if e.get("dpi", 300) < 300],
+        low_resolution=low_resolution,
     )
     (folder / "manifest.json").write_text(
         json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf8"
