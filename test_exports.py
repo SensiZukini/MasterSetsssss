@@ -10,6 +10,23 @@ import app
 
 
 class Exports(unittest.TestCase):
+    def test_combined_editions(self):
+        master = {"entries": [], "artwork": {"entries": []}}
+        settings = dict(app.defaults, scope="Both", paper="Both", style="All",
+                        contents=["Sheets", "Ink saver", "Checklist", "Printing guide"])
+        variants = list(app.editions(master, settings))
+        self.assertEqual(len(variants), len({label for label, _, _ in variants}))
+        sheets = [(data, o) for label, data, o in variants if label.startswith("Sheets")]
+        self.assertEqual(len(sheets), 12)
+        self.assertEqual({(o["scope"], o["paper"], o["style"]) for _, o in sheets},
+                         {(scope, paper, style) for scope in ("Printings", "Artwork")
+                          for paper in ("A4", "Letter") for style in ("Colour", "Grey", "Text")})
+        for data, o in sheets:
+            self.assertIs(data, master if o["scope"] == "Printings" else master["artwork"])
+        self.assertEqual(sum(label.startswith("Printing guide") for label, _, _ in variants), 2)
+        self.assertEqual(sum(label.startswith("Checklist") for label, _, _ in variants), 4)
+        self.assertEqual(len(variants), 18)
+
     def test_clear_and_open(self):
         folder = app.exports / "Folio-Sample"
         folder.mkdir()

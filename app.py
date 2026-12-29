@@ -68,6 +68,13 @@ def opts(g):
 
 def choose(g, o, L=None):
     L = L or lib
+    if o["scope"] == "Both":
+        master, first, pk = choose(g, dict(o, scope="Printings"), L)
+        art, second, _ = choose(g, dict(o, scope="Artwork"), L)
+        art.pop("portrait", None)
+        master["artwork"] = art
+        master["issues"] = list(dict.fromkeys(master["issues"] + art["issues"]))
+        return master, hashof([first, second]), pk
     pk = key(g, o["scope"])
     prior = prefs["positions"].get(pk, {})
     if o["keep"] and prior:
@@ -119,7 +126,7 @@ def choose(g, o, L=None):
         if not o["additions"]
         else hashof([data, o, TEMPLATE])
     )
-    return data, fp, pk
+    return data, hashof([fp, "greyscale-v2"]) if o["style"] == "Grey" else fp, pk
 
 
 def valid(item, fp):
@@ -360,7 +367,7 @@ def estimate(keys, o, force, kind=None):
             not force and valid(prefs["history"].get(g, {}), fp)
         ):
             continue
-        n = sum(1 for _ in pageset(data, settings))
+        n = sum(1 for _ in export_pages(data, settings))
         if not n:
             continue
         pages += n
@@ -451,8 +458,8 @@ def worker():
                 shutil.rmtree(temp)
             g = j["g"]
             o = j["o"]
-            data, fp, pk = choose(g, o)
-            j["pages"] = sum(1 for _ in pageset(data, o))
+            data, fp, _ = choose(g, o)
+            j["pages"] = sum(1 for _ in export_pages(data, o))
 
             def tick():
                 while paused and j["state"] == "running":
@@ -473,9 +480,10 @@ def worker():
                     + uuid4().hex[:10]
                 )
                 temp.rename(exports / name)
-                prefs["positions"][pk] = dict(
-                    pockets=o["pockets"], slots=[e["slot"] for e in sorted(data["entries"], key=lambda e:e["pos"])]
-                )
+                for scope, selected in scope_selections(data, o):
+                    prefs["positions"][key(g, scope)] = dict(
+                        pockets=o["pockets"], slots=[e["slot"] for e in sorted(selected["entries"], key=lambda e:e["pos"])]
+                    )
                 prefs["options"][g] = o
                 prefs["history"][g] = dict(
                     fp=fp,
@@ -718,15 +726,19 @@ def action(a, b):
     if a == "view":
         online(active)
         data, fp, _ = choose(g, o)
-        parts = list(pageset(data, o))
+        parts = list(export_pages(data, o))
         index = min(b["page"], len(parts) - 1)
+        label = ""
+        if parts:
+            label, data, o, part = parts[index]
+        data.pop("artwork", None)
         preview = ""
         if parts and not busy and not any(j["state"] == "running" for j in jobs):
             import pypdfium2 as pdfium
 
             with drawing, tempfile.TemporaryDirectory(dir=root) as td:
                 path = Path(td) / "preview.pdf"
-                pdf(path, active, data, o, [parts[index]], preview=True)
+                pdf(path, active, data, o, [part], preview=True)
                 doc = pdfium.PdfDocument(path)
                 im = doc[0].render(scale=1.45).to_pil()
                 out = io.BytesIO()
@@ -738,9 +750,9 @@ def action(a, b):
             entries.sort(key=lambda e: bool(e.get("via")))
         return dict(
             data,
-            pages=len(parts),
-            sections={name: next((i for i, (_, rows) in enumerate(parts)
-                                  if rows and section(rows[0], o) == name), None)
+            edition=label, pages=len(parts),
+            sections={name: next((i for i, (_, _, _, (_, rows)) in enumerate(parts)
+                                  if parts[i][2]["scope"] == o["scope"] and rows and section(rows[0], o) == name), None)
                       for name in dict.fromkeys(section(e, o) for e in entries)},
             page=index,
             preview=preview,

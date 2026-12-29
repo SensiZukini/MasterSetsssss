@@ -55,6 +55,45 @@ def grid(o):
     )
 
 
+def scope_selections(data, o):
+    if o["scope"] == "Both":
+        yield "Printings", data
+        art = data["artwork"]
+        yield "Artwork", dict(art, portrait=data["portrait"]) if "portrait" in data else art
+    else:
+        yield o["scope"], data
+
+
+def editions(data, o):
+    """Share reference pages across styles and printer instructions across scopes."""
+    papers = ["A4", "Letter"] if o["paper"] == "Both" else [o["paper"]]
+    styles = ["Colour", "Grey", "Text"] if o["style"] == "All" else [o["style"]]
+    for scope, selected in scope_selections(data, o):
+        for paper in papers:
+            for kind in o["contents"]:
+                shared = kind in ("Printing guide", "Calibration")
+                if shared and o["scope"] == "Both" and scope == "Artwork":
+                    continue
+                if kind == "Ink saver" and "Sheets" in o["contents"] and o["style"] == "All":
+                    continue
+                for style in styles if kind == "Sheets" else styles[:1]:
+                    labels = []
+                    if o["scope"] == "Both" and not shared:
+                        labels.append("Master set" if scope == "Printings" else "Artwork")
+                    if len(papers) > 1:
+                        labels.append("US Letter" if paper == "Letter" else paper)
+                    if kind == "Sheets" and len(styles) > 1:
+                        labels.append({"Grey":"Greyscale", "Text":"Text only"}.get(style, style))
+                    yield "-".join([kind, *labels]), selected, dict(
+                        o, scope=scope, paper=paper, style=style, contents=[kind])
+
+
+def export_pages(data, o):
+    for label, selected, settings in editions(data, o):
+        for part in pageset(selected, settings):
+            yield label, selected, settings, part
+
+
 def pageset(data, o):
     w, h, a, b, g, nx, ny, l, t = grid(o)
     items = data["entries"]
@@ -69,7 +108,7 @@ def pageset(data, o):
         yield from groups.values()
 
     for kind in o["contents"]:
-        if kind in ["Cover", "Calibration"]:
+        if kind in ["Cover", "Calibration", "Printing guide"]:
             yield kind, []
         if kind in ["Sheets", "Ink saver"]:
             for group in sections([e for e in items if not o["additions"] or e["new"]]):
@@ -116,6 +155,12 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
     tag = "PREVIEW" if preview else status(data, lib)
     total = sum(data["languages"].values())
 
+    def tone(color):
+        if o["style"] != "Grey":
+            return color
+        r, green, blue = bytes.fromhex(color[1:])
+        return "#" + ("%02x" % round(.299*r + .587*green + .114*blue))*3
+
     def text(x, y, s, size=9, width=0, color=ink):
         s = " ".join(str(s).split())
         width = (width or w - x - 14) * mm
@@ -126,19 +171,19 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
         for ch in s:
             if ord(ch) not in font.face.charToGlyph:
                 raise ValueError("Missing print glyph " + ch)
-        c.setFillColor(color)
+        c.setFillColor(tone(color))
         c.setFont("Folio", size)
         c.drawString(x * mm, (h - y) * mm, s)
 
     def box(x, y, u, v, color="#8598A3", fill=False):
         c.setLineWidth(0.38)
-        c.setStrokeColor(color)
-        c.setFillColor(color)
+        c.setStrokeColor(tone(color))
+        c.setFillColor(tone(color))
         c.rect(x * mm, (h - y - v) * mm, u * mm, v * mm, stroke=1, fill=fill)
 
     def line(x, y, u, v):
         c.setLineWidth(0.45)
-        c.setStrokeColor("#869AA6")
+        c.setStrokeColor(tone("#869AA6"))
         c.line(x * mm, (h - y) * mm, u * mm, (h - v) * mm)
 
     def card(x, y, e, plain):
@@ -164,7 +209,7 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
             c.translate((x + dx) * mm, (h - y - dy) * mm)
             c.rotate(90)
             c.setFont("Folio", size)
-            c.setFillColor(colour)
+            c.setFillColor(tone(colour))
             c.drawString(0, 0, title)
             c.restoreState()
 
@@ -233,7 +278,7 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
                 else:
                     c.translate(l * mm, (h - t + 1.3) * mm)
                     span = w - 2*l
-                c.setFillColor(grey)
+                c.setFillColor(tone(grey))
                 c.setFont("Folio", 7)
                 heading = section(items[0], o)
                 sheet = f"{data['title']}    /    {heading}    •    {items[0]['pos']:04} – {items[-1]['pos']:04}"
@@ -267,7 +312,34 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
                 7,
                 color=grey,
             )
-            if kind == "Calibration":
+            if kind == "Printing guide":
+                paper = "US Letter" if o["paper"] == "Letter" else "A4"
+                box(15, 42, w-30, 24, "#EDF6F4", True)
+                text(20, 52, f"{paper}    /    {w} × {h} mm    /    Portrait", 13, color=teal)
+                text(20, 60, f"{nx} columns × {ny} rows     •     {a} × {b} mm inserts     •     {g} mm gap", 10)
+                steps = [
+                    ("Print a test page", f"Load {paper} paper and select the same size in the print dialog.",
+                     "Use Actual size (100%), one page per sheet, single-sided. Turn off Fit and borderless scaling."),
+                    ("Measure before printing the stack", "Measure the line below from end to end. It should be exactly 100 mm.",
+                     f"Check a test insert measures {a} mm wide and {b} mm tall. If it differs, check scaling."),
+                    ("Check the edges", f"The grid leaves {l:.2f} mm on each side and {t:.2f} mm above and below.",
+                     "If your printer clips a cut mark, increase the margin in Folio and export again."),
+                    ("Cut the inserts", "Follow the outlines." if o["cuts"] == "Outline" else "Use a ruler to join matching corner marks.",
+                     "Cut rows first, then individual inserts. " + (f"Trim away the {g} mm gaps." if g else "Adjacent inserts share a cut.")),
+                    ("File in pocket order", f"Use the page and pocket numbers on each insert for your {o['pockets']}-pocket binder.",
+                     "These are reference inserts. A labelled stand-in may show a different printing."),
+                ]
+                for i, (title, first, second) in enumerate(steps):
+                    y = 81 + 31*i + (14 if i > 1 else 0)
+                    text(15, y, f"0{i+1}", 12, color=teal)
+                    text(28, y, title, 12)
+                    text(28, y+8, first)
+                    text(28, y+14, second)
+                line(28, 136, 128, 136)
+                for x in (28, 128):
+                    line(x, 133, x, 139)
+                text(133, 137, "100 mm", 10, color=teal)
+            elif kind == "Calibration":
                 text(15, 46, "Print at 100% / Actual size. Turn off Fit to page.", 13)
                 line(20, 70, 120, 70)
                 for i in range(101):
@@ -283,8 +355,9 @@ def pdf(path, lib, data, o, parts, tick=lambda: None, preview=False):
                     "Measure both axes before cutting. Single-sided • no backs. Images fit within their frame, uncropped.",
                 )
             elif kind == "Cover":
-                if data.get("portrait"):
-                    badge = ImageReader(io.BytesIO(base64.b64decode(data["portrait"])))
+                if data.get("portrait") and o["style"] != "Text":
+                    portrait = io.BytesIO(base64.b64decode(data["portrait"]))
+                    badge = ImageReader(Image.open(portrait).convert("L") if o["style"] == "Grey" else portrait)
                     c.drawImage(
                         badge,
                         (w - 55) * mm,
@@ -431,17 +504,42 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
     folder.mkdir(parents=True, exist_ok=True)
     counts = Counter()
     outputs = {}
-    for kind in o["contents"]:
-        parts = list(pageset(data, dict(o, contents=[kind])))
+    for label, selected, settings in editions(data, o):
+        parts = list(pageset(selected, settings))
         for start in range(0, len(parts), 60):
-            name = f"{kind}-{start//60+1:03}.pdf"
+            name = f"{label}-{start//60+1:03}.pdf"
             tmp = folder / (name + ".tmp")
-            pdf(tmp, lib, data, o, parts[start : start + 60], tick)
+            pdf(tmp, lib, selected, settings, parts[start : start + 60], tick)
             tmp.rename(folder / name)
-            counts[kind] += len(parts[start : start + 60])
+            counts[label] += len(parts[start : start + 60])
+    for scope, selected in scope_selections(data, o):
+        write_lists(folder, selected, o, "-" + scope if o["scope"] == "Both" else "")
+    for f in folder.iterdir():
+        with f.open("rb") as h:
+            outputs[f.name] = hashlib.file_digest(h, "sha256").hexdigest()
+    meta = dict(
+        {k: v for k, v in data.items() if k != "portrait"},
+        settings=o,
+        catalog=lib["catalog_sha256"],
+        snapshot=lib["created"],
+        status=status(data, lib),
+        version="1.3",
+        template=TEMPLATE,
+        pages=counts,
+        fingerprint=fp,
+        outputs=outputs,
+        low_resolution=[e["pos"] for _, selected in scope_selections(data, o) for e in selected["entries"] if e.get("dpi", 300) < 300],
+    )
+    (folder / "manifest.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf8"
+    )
+    return meta
+
+
+def write_lists(folder, data, o, suffix):
     if "Shopping" in o["contents"]:
         csvfile(
-            folder / "Shopping.csv",
+            folder / ("Shopping" + suffix + ".csv"),
             [
                 [
                     "Position",
@@ -479,30 +577,10 @@ def build(folder, lib, data, o, fp, tick=lambda: None):
         )
     if "Checklist" in o["contents"]:
         live = [e for e in data["entries"] if not e.get("empty")]
-        csvfile(folder / "By set.csv", [
+        csvfile(folder / ("By set" + suffix + ".csv"), [
             ["Section","Set","Language","Position","Number","Name","Printing","Picture","Shows","Card","Variant","Other printings"],
             *[["Cameo "+e["via"] if e["via"] else section(e, o), e["set"], e["lang"], e["pos"],
                e["number"], e["name"], e["printing"], e["mode"], e["caption"], e["card"],
                e["variant"], " | ".join(e.get("others", []))]
               for e in sorted(live, key=lambda e:(bool(e["via"]),e["lang"] if split_languages(o) else "",e["sid"],e["pos"]))]
         ])
-    for f in folder.iterdir():
-        with f.open("rb") as h:
-            outputs[f.name] = hashlib.file_digest(h, "sha256").hexdigest()
-    meta = dict(
-        {k: v for k, v in data.items() if k != "portrait"},
-        settings=o,
-        catalog=lib["catalog_sha256"],
-        snapshot=lib["created"],
-        status=status(data, lib),
-        version="1.2",
-        template=TEMPLATE,
-        pages=counts,
-        fingerprint=fp,
-        outputs=outputs,
-        low_resolution=[e["pos"] for e in data["entries"] if e.get("dpi", 300) < 300],
-    )
-    (folder / "manifest.json").write_text(
-        json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf8"
-    )
-    return meta
